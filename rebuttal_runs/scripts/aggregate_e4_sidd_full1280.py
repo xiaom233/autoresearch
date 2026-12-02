@@ -21,7 +21,8 @@ EXTRA = ROOT / "rebuttal_runs/E4/sidd/full_eval_1280_extra"
 METHODS = ["M_blind", "DFPIR-official-clip25", "DFPIR-blinded",
            "E4-SIDD-skill", "E4-SIDD-rule", "X-Restormer", "PromptIR",
            "DCPT-5D", "R2R-5D", "AirNet",
-           "DATPRL-IR-5Task", "DATPRL-IR-CDD11"]
+           "DATPRL-IR-5Task", "DATPRL-IR-CDD11",
+           "N2N", "N2N-ft", "DIP", "mambairv2", "DFPIR-ft"]
 SUPPORT_KEYS = {"ValidationBlocksSrgb_0", "ValidationBlocksSrgb_32",
                 "ValidationBlocksSrgb_64", "ValidationBlocksSrgb_96",
                 "ValidationBlocksSrgb_128"}
@@ -88,6 +89,17 @@ def main():
         "they are included in full1280; no_overlap1275 excludes them.",
         "balanced40: block 0 of each of 40 scenes; balanced35: block 0 of test scenes only.",
         "DFPIR-official-clip25 uses the official CLIP prompt sigma=25.",
+        "N2N: official gauss5-50 checkpoint (paper protocol, generic Gaussian-like default). "
+        "Only X-Restormer (Gaussian sigma=50) and mambairv2 (ColorDN-15) are the designated "
+        "single-degradation specialized denoisers; the sigma=25 N2N checkpoint is kept as a "
+        "sensitivity only (full_eval_1280_sensitivity/) and is not part of the main table.",
+        "N2N-ft: self-supervised N2N fine-tune on the 5 SIDD support degraded blocks, "
+        "241,504 samples (paper N2N-ft budget), final model, no GT used.",
+        "DIP: per-block optimization; iteration count calibrated on the 5 support pairs "
+        "with GT (median 336), then fixed-step inference on every test block.",
+        "mambairv2: official ColorDN-15 zero-shot checkpoint.",
+        "DFPIR-ft: blinded DFPIR initialized, fine-tuned 1.5 GPU-h on DIV2K with the "
+        "Skill-predicted YCrCb:1 pipeline (E2 protocol), best support-PSNR checkpoint.",
     ],
              "support_overlap_ids": overlap_ids,
              "n_full": len(full_ids), "n_test1120": len(test_ids),
