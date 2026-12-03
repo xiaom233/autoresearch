@@ -31,7 +31,7 @@ while true; do
   name=$(echo "$task" | cut -d'|' -f2)
 
   echo "[$(date +%H:%M)] GPU$GPU: $name START" >> "$RUNNER_LOG"
-  CUDA_VISIBLE_DEVICES=$GPU eval "$cmd" || true  # 失败不退出
+  CUDA_VISIBLE_DEVICES=$GPU eval "$cmd"  # set -u only: a failed task must not kill the worker
   rc=$?
   if [ $rc -eq 0 ]; then
     echo "[$(date +%H:%M)] GPU$GPU: $name DONE" >> "$RUNNER_LOG"
