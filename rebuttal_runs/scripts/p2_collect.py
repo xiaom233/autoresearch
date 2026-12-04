@@ -47,6 +47,10 @@ def parse_run(cell, sid):
 
 def main():
     a = [parse_run("A", sid) for sid in SID]
+    # B reuses exp40 Qwen checkpoints; selection_B_qwen.jsonl is built by
+    # reuse_p2_b_qwen.py (setA support PSNR over the four saved steps).
+    b = [json.loads(l) for l in open(P2 / "selection/selection_B_qwen.jsonl") if l.strip()]
+    c = [parse_run("C", sid) for sid in SID]
     d_new = [parse_run("D", sid) for sid in sorted(NON_DEFAULT)]
     e = [json.loads(l) for l in open(P2 / "selection/E_dc_rs.jsonl") if l.strip()]
     f = [json.loads(l) for l in open(P2 / "selection/F_full.jsonl") if l.strip()]
@@ -59,7 +63,8 @@ def main():
         r["cell"] = "D_dc"
         d_reuse.append(r)
     d = d_reuse + d_new
-    for name, rows in (("A_random", a), ("D_dc", d), ("E_dc_rs", e), ("F_full", f)):
+    for name, rows in (("A_random", a), ("B_qwen", b), ("C_dc_star", c),
+                       ("D_dc", d), ("E_dc_rs", e), ("F_full", f)):
         assert len(rows) == 24, (name, len(rows))
         for r in rows:
             assert (ROOT / r["checkpoint"]).exists(), r["checkpoint"]
@@ -68,7 +73,7 @@ def main():
             for r in rows:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(name, len(rows))
-    print("A complete; selections written")
+    print("A/B/C/D/E/F selections written")
 
 
 if __name__ == "__main__":

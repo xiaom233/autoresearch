@@ -1,4 +1,4 @@
-# DS-1017 补实验执行状态（2026-12-03）
+# DS-1017 补实验执行状态（2026-12-04）
 
 依据：`rebuttal_plan/18_DS1017_服务器补实验与表格一致性任务卡.md`（commit 523bbea）与 `rebuttal_runs/DS1017_AUDIT/audit.md`（359 checks, 0 failed）。
 
@@ -20,8 +20,8 @@
 - 冻结 manifest：`P2_ablation/manifest.json`（support setA 5 对逐场景哈希、训练 2ep/batch16/LR5e-4/seed42、Swin+SG Direct、test hybrid fixed-LQ）。
 - 单元：
   - A Random：24 个冻结随机管线（1/2/3 步平衡，seed 2026120301+）→ plain Swin 训练。
-  - B Qwen：**blocked**（无原 Qwen 协议生成器/API ID 日志；旧 Qwen 预测为 exp41 support）。
-  - C DC*：**blocked**（无 coarse DC*/ADP 实现；不自行发明）。
+  - B Qwen ✅：原论文 Qwen 协议（`qwen3.7-plus-2026-05-26`，`exp37/scripts/qwen_blind_id.py`，exp41/exp40 已记录 24 条）。复用 exp40 `qwen_direct_swin_*` 权重（同 Qwen DC、Swin+SG、2ep/batch16/LR5e-4/L1；`model.py`/`prepare.py` 自 exp40 未变，`train.py` 仅验证/指标代码变化），在 setA 5 对 support 上重新选点（step 15092×10、11319×6、3773×6、7546×2）；未重训。
+  - C DC* ✅：论文 (c) 粗粒度感知池（简化 Skill：每大类一个代表函数、无小类；历史均值 20.86/19.33 对应 exp42）。按要求改用**新 DS-1017 agent** 在 setA 5 对 support 上重跑 24 场景盲识别（8 个 worktree 隔离子 Agent 并行；24/24 非空、仅含 12 个代表函数、≤3 步），再按 P2 协议重训。
   - D DC：DS-1017 R0 DC + plain Swin；21 个默认场景复用 E6-B setA R0，3 个非默认架构（0012 OCAB / 0018 GCM / 0020 ColorPre）补训。
   - E DC+RS：复用 E6-B setA R0（策略配置）。
   - F Full loop：复用 E6-B setA final（support 选点 R0/R1）。
@@ -50,19 +50,20 @@
 | P1 DFPIR | `eval_dfpir_official_synthetic.py`、`run_p1_dfpir.sh`、`P1_DFPIR_official/protocol.json` |
 | P1 SSIM 审计 | `P1_consistency/baseline_ssim_audit.md` |
 
-## 最终结果（2026-12-03 完成）
+## 最终结果（2026-12-04 完成）
 
 ### P2（六单元消融）
 
 | Cell | DIV2K PSNR/SSIM/LPIPS | LSDIR PSNR/SSIM/LPIPS |
 |---|---|---|
 | A Random | 16.659/0.4809/0.5405 | 15.620/0.4396/0.5342 |
+| B Qwen | 21.216/0.6513/0.4779 | 19.520/0.5904/0.4739 |
+| C DC* (coarse categories) | 23.766/0.6643/0.4598 | 21.888/0.6110/0.4501 |
 | D DC (plain Swin) | 26.932/0.7582/0.3868 | 24.571/0.7021/0.3823 |
 | E DC+RS (strategy) | 26.971/0.7556/0.3869 | 24.550/0.7008/0.3815 |
 | F Full loop | 27.633/0.7711/0.3793 | 25.177/0.7153/0.3738 |
-| B Qwen / C DC* | blocked | blocked |
 
-配对：DC D−A **+10.27** [6.90,13.68] 23/24；RS E−D +0.04 [−0.12,+0.24] 2/24；反思 F−E +0.66 [0.00,+1.73] 3/24；F−A +10.97。完整 CI 见 `P2_ablation/P2_differences.csv`。
+配对（DIV2K / LSDIR，场景级 bootstrap 10k）：Qwen B−A +4.56/+3.90（20/24）；coarse DC* C−A +7.11/+6.27（20/24）；**fine vs coarse DC D−C +3.17 [+1.25,+5.36] / +2.68 [+0.93,+4.67]（18/24、19/24）**；DC D−A +10.27 [+6.88,+13.74]（23/24）；RS E−D +0.04/−0.02（CI 跨 0）；反思 F−E +0.66/+0.63；F−A +10.97/+9.56。完整 CI 见 `P2_ablation/P2_differences.csv`。
 
 ### P3（自适应多轮）
 

@@ -43,6 +43,8 @@ def scen_table(rows):
 
 def main():
     a = scen_table(load_rows("metrics/A/*.jsonl"))
+    b = scen_table(load_rows("metrics/B/*.jsonl"))
+    c = scen_table(load_rows("metrics/C/*.jsonl"))
     e = scen_table(load_rows("metrics/E/*.jsonl"))
     d_new = scen_table(load_rows("metrics/D_new/*.jsonl"))
     f_rows = []
@@ -59,7 +61,8 @@ def main():
         for sid in SID:
             d[ds][sid] = d_new[ds][sid] if sid in NON_DEFAULT else e[ds][sid]
 
-    cells = {"A_random": a, "D_dc": d, "E_dc_rs": e, "F_full": f}
+    cells = {"A_random": a, "B_qwen": b, "C_dc_star": c, "D_dc": d,
+             "E_dc_rs": e, "F_full": f}
 
     def macro(tab, ds, metric, deg=None):
         vals = [tab[ds][sid][metric] for sid in SID
@@ -97,7 +100,10 @@ def main():
 
     # paired scene bootstrap
     rng = np.random.default_rng(20261203)
-    comps = [("A_random", "D_dc", "DC (D-A)"),
+    comps = [("A_random", "B_qwen", "Qwen DC (B-A)"),
+             ("A_random", "C_dc_star", "coarse DC* (C-A)"),
+             ("C_dc_star", "D_dc", "fine DC - coarse DC* (D-C)"),
+             ("A_random", "D_dc", "DC (D-A)"),
              ("D_dc", "E_dc_rs", "RS/strategy (E-D)"),
              ("E_dc_rs", "F_full", "reflection (F-E)"),
              ("A_random", "F_full", "full pipeline (F-A)"),
@@ -122,17 +128,27 @@ def main():
 
     # markdown table
     lines = ["# P2 DS-1017 six-cell ablation", "",
-             "A Random / B Qwen (blocked) / C DC* (blocked) / D DC / E DC+RS / F Full loop",
+             "A Random / B Qwen / C DC* / D DC / E DC+RS / F Full loop",
              "", "| Cell | DIV2K PSNR/SSIM/LPIPS | LSDIR PSNR/SSIM/LPIPS |", "|---|---|---|"]
-    labels = {"A_random": "A Random", "D_dc": "D DC (plain Swin)",
+    labels = {"A_random": "A Random", "B_qwen": "B Qwen",
+              "C_dc_star": "C DC* (coarse categories)",
+              "D_dc": "D DC (plain Swin)",
               "E_dc_rs": "E DC+RS (strategy)", "F_full": "F Full loop (adaptive R0/R1)"}
     for name, label in labels.items():
         tab = cells[name]
         lines.append(f"| {label} | {macro(tab,'DIV2K','psnr'):.3f}/{macro(tab,'DIV2K','ssim'):.4f}/{macro(tab,'DIV2K','lpips'):.4f} "
                      f"| {macro(tab,'LSDIR','psnr'):.3f}/{macro(tab,'LSDIR','ssim'):.4f}/{macro(tab,'LSDIR','lpips'):.4f} |")
-    lines += ["| B Qwen | blocked | blocked |", "| C DC* | blocked | blocked |", ""]
-    lines += ["Paired scene-level bootstrap (10k) is in `P2_differences.csv`; "
-              "B/C are blocked because the original Qwen protocol generator and coarse DC*/ADP implementation are not available."]
+    lines += [""]
+    lines += ["Paired scene-level bootstrap (10k) is in `P2_differences.csv`. "
+              "A-F use the same plain Swin+SG training protocol, E6-B setA support "
+              "validation/checkpoint selection and hybrid fixed-LQ + LPIPS test. "
+              "B reuses the exp40 Qwen+Direct+Swin weights (same Qwen DC, same architecture/"
+              "hyperparameters; setA support re-selection); its DC input follows the original "
+              "Qwen protocol on exp41 challenge supports. C uses new DS-1017 agent runs "
+              "restricted to the simplified skill's representative-function pool on the same "
+              "setA supports (coarse major categories, no sub-types). D-C therefore isolates "
+              "the perception-pool granularity (coarse vs fine DC), with B-C comparisons also "
+              "reflecting the different DC-input support."]
     (P2 / "P2_table.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 

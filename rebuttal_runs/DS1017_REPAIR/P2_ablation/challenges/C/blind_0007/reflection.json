@@ -1,0 +1,146 @@
+{
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "R1: 目视可见颗粒噪声，方差比1.04-1.14轻微上升，均值几乎不变；噪声统计匹配 sigma (sev1=0.05×255≈12.75)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=21%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2",
+        "thinking": "R2: 噪声 sev1 sigma diff=21%微超阈值，测试 sev2 做区间对比 (sev2=0.1×255≈25.5)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=124%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "R3: 排除 blur — 检查是否存在高斯模糊 (baseline clean-vs-target PSNR≈24.57dB，若 probe 不高于 baseline 则无改善)"
+      },
+      "test_result": {
+        "psnr_rgb": 21.57,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:3",
+        "thinking": "R4: 排除 compression — 目视无 8x8 块效应；若 probe PSNR 不高于 baseline 24.57dB 则无 compression"
+      },
+      "test_result": {
+        "psnr_rgb": 22.6,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:3",
+        "thinking": "R5: 噪声场景下 PSNR 不可靠，用 signal 模式复核 compression 块边界/DCT 零系数信号"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=102%)"
+        ],
+        "pipeline": "compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "R6: 第二张图复核 noise sev1 的 sigma 一致性 (图像1 低饱和，色度膨胀可由噪声解释)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "compression_jpeg:3",
+      "psnr_rgb": 22.6,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 21.57,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    }
+  ],
+  "initial_analysis": {
+    "mode": "SIGNAL (noise present, PSNR unreliable)",
+    "observation": "5 对图目视均可见细颗粒噪声；方差比 1.03-1.14 轻微上升、均值几乎不变(mean_shift≈-0.002)、色度膨胀可由 RGB 噪声解释；无模糊/块效应/色偏/色阶分层",
+    "hypotheses_ranked": [
+      "noise_gaussian_RGB:1",
+      "blur/compression (排除)",
+      "global color (排除)"
+    ]
+  },
+  "final_decision": {
+    "pipeline": "noise_gaussian_RGB:1",
+    "verdict": "UNCERTAIN",
+    "rationale": "img1 信号 MATCH(sigma+residual)，img0 sigma diff 21%(边界) 而 sev2 diff 124% 明确更差 → sev1；blur/compression probe 均劣于基线，全局统计被噪声完全解释",
+    "alternative": "无有效备选（其余类别 probe 均无改善）"
+  }
+}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Evaluate P2 selections (A, E, D_new) with the hybrid fixed-LQ + VGG-LPIPS pass.
+# Evaluate P2 selections (A, B, C, E, D_new) with the hybrid fixed-LQ + VGG-LPIPS pass.
 # Run on the six working GPUs 0-5 after P2 training finishes. F metrics are
 # reused from ds1017_lpips/E6B_final (same pass, setA subset).
 set -uo pipefail
@@ -12,9 +12,9 @@ OUT=$P2/metrics
 LOG=$P2/logs
 NGPU=8
 
-mkdir -p "$OUT/A" "$OUT/E" "$OUT/D_new" "$LOG"
+mkdir -p "$OUT/A" "$OUT/B" "$OUT/C" "$OUT/E" "$OUT/D_new" "$LOG"
 # idempotent: clear previous evaluation outputs (regenerable)
-rm -f "$OUT/A"/*.jsonl "$OUT/E"/*.jsonl "$OUT/D_new"/*.jsonl
+rm -f "$OUT/A"/*.jsonl "$OUT/B"/*.jsonl "$OUT/C"/*.jsonl "$OUT/E"/*.jsonl "$OUT/D_new"/*.jsonl
 # D_new selection = the three retrained non-default scenarios.
 .venv/bin/python3 - <<'EOF'
 import json
@@ -26,7 +26,7 @@ with open(f'{P2}/selection/selection_D_new.jsonl','w') as f:
         if r['scenario_id'] in new:
             f.write(json.dumps(r,ensure_ascii=False)+'\n')
 EOF
-for pair in "A selection_A_random.jsonl" "E selection_E_dc_rs.jsonl" "D_new selection_D_new.jsonl"; do
+for pair in "A selection_A_random.jsonl" "B selection_B_qwen.jsonl" "C selection_C_dc_star.jsonl" "E selection_E_dc_rs.jsonl" "D_new selection_D_new.jsonl"; do
   set -- $pair; name=$1; sel=$2
   pids=()
   for g in $(seq 0 $((NGPU-1))); do

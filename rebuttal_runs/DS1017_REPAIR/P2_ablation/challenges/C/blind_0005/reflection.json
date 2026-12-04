@@ -1,0 +1,82 @@
+{
+  "initial_analysis": {
+    "mode": "PSNR",
+    "baseline_clean_vs_target": 15.66,
+    "observations": "天空平坦区可见重颗粒；89.7% 像素残差≈0，约 5% 像素达 0/255 极值且盐椒精确对称（5 对全部 p0=p255=5.0%，amount=0.10）；残差 std≈41.5（白噪声式、空间不相关 lag1≈0.009、各通道相等）；无 8px 块效应、无模糊（中值滤波后与 clean 统计等价）、无全局色调偏移",
+    "hypotheses": "稀疏脉冲（椒盐）噪声；简化协议唯一噪声代表 noise_gaussian_RGB：按 std 匹配 sev3（σ=38.25 最接近 41.5），按原始 impulse amount ordinal 则 sev5"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:3",
+        "thinking": "Step 1 探测: 天空平坦区可见重颗粒噪声, baseline clean-vs-target=15.66dB, 测试中等噪声是否存在"
+      },
+      "test_result": {
+        "psnr_rgb": 13.09,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_gaussian_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:3",
+        "thinking": "Step 2 噪声校准: 平坦区残差 std~41.5 且不随强度/通道变化, lag1 空间相关~0.009 → 加性白噪声 RGB, sigma 映射 sev3(sigma=38.25) vs sev4(51), sev3 最接近"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=1611%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:3",
+        "thinking": "Step 3 跨图确认: pair1 同样 90% 残差≈0, p0=p255=5.0% (s&p amount0.10=全集impulse sev5); 残差 std 41.5 对应高斯代表 sev3 (sigma=38.25 最近). 简化协议仅允许 noise_gaussian_RGB, 按 std 匹配取 sev3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=450%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "noise_gaussian_RGB:3",
+      "psnr_rgb": 13.09,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    }
+  ],
+  "final_decision": {
+    "pipeline": [{"function": "noise_gaussian_RGB", "severity": 3}],
+    "verdict": "UNCERTAIN",
+    "reasoning": "噪声类别确定（稀疏椒盐 amount=0.10，5 对一致），无其他类别。PSNR 对噪声不可用（seed 失配），按 SKILL 噪声统计 std 匹配映射到简化协议唯一噪声代表 sev3。",
+    "alternative": {"pipeline": [{"function": "noise_gaussian_RGB", "severity": 5}], "reason": "若评测按原始 impulse 参数 amount=0.10 的 ordinal severity 映射"}
+  }
+}

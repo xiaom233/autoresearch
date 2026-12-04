@@ -1,0 +1,170 @@
+{
+  "initial_analysis": {
+    "mode": "SIGNAL",
+    "baseline_clean_vs_target": 19.82,
+    "observations": "8px 块边界比 target 1.48-2.02；平坦区（排除块边界）残差 std 9.8-18.4、lag1 空间相关 0.22-0.47（平滑/相关噪声）；1px 小波 MAD 目标≈clean（排除白噪声）；跨通道残差相关 0.73-0.86；梯度能量比≥1（无模糊）；纯 JPEG 会压平天空但目标天空呈块状斑驳 → 必须先有噪声再压缩；JPEG 前噪声子类型推断为 spatially correlated（简化协议强制用 noise_gaussian_RGB 代表）",
+    "hypotheses": "相关型噪声 + JPEG；含噪声 → 以 signal 模式为主判据；全局对比度/饱和度单测无改善（加入后指纹显著变差，排除）"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:3",
+        "thinking": "Step 1 探测: 8x8块边界比 target/clean=1.48-2.02, baseline=19.82dB; 测试 JPEG 中档是否存在"
+      },
+      "test_result": {
+        "psnr_rgb": 19.93,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "contrast_weaken_scale:1",
+        "thinking": "Step 1 探测: 亮度-强度曲线显示压缩向均值(暗+4dB亮-14), per-ch a~0.90, 测试对比度减弱"
+      },
+      "test_result": {
+        "psnr_rgb": 19.42,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_weaken_scale:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:1",
+        "thinking": "Step 1 探测: chroma range 缩放拟合 0.857, 测试饱和度减弱"
+      },
+      "test_result": {
+        "psnr_rgb": 18.45,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "Step 1 探测(噪声): 平坦区(grad<10,排除8px边界)残差 std 逐对=15-19/9.8/11/13.5/18 → sigma~14 最接近 sev1(12.75)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=171%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "thinking": "Step 2 组合: 平坦区平滑噪声(std~16, lag1 0.2-0.5, 1-px MAD 不升高→相关噪声) + 8x8块效应1.48; 噪声std匹配代表 sev1(12.75) + jpeg sev2(块比1.49最接近)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=75%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "对照: 仅JPEG在天空对是否产生噪声信号"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=9%)"
+        ],
+        "pipeline": "compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "thinking": "跨图确认: pair3 fingerprint a/chroma/block 与 n1+j2 匹配(0.955/0.983/1.005 vs 0.946/0.974/0.999, chroma 0.979 vs 0.978)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=100%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "compression_jpeg:3",
+      "psnr_rgb": 19.93,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "contrast_weaken_scale:1",
+      "psnr_rgb": 19.42,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:1",
+      "psnr_rgb": 18.45,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    }
+  ],
+  "final_decision": {
+    "pipeline": [{"function": "noise_gaussian_RGB", "severity": 1}, {"function": "compression_jpeg", "severity": 2}],
+    "verdict": "UNCERTAIN",
+    "reasoning": "两类信号跨图 PARTIAL（noise:clean_residual ✓ + compression:block_boundary ✓×2 对），noise:sigma 失配系估计器只适用白噪声（目标为相关噪声）。块比匹配 jpeg:2；噪声 std 匹配代表 sev1；无全局。",
+    "psnr_note": "pair0 n1+j2 ≈20.48dB（噪声 seed 依赖，不用于判定）"
+  }
+}

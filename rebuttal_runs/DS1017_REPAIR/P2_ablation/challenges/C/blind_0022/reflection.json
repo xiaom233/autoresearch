@@ -1,0 +1,600 @@
+{
+  "initial_analysis": {
+    "mode": "PSNR",
+    "observations": "5 对同图场景。clean_vs_target 基线 PSNR: pair0=18.33, pair1=21.75, pair2=28.32, pair3=15.48, pair4=23.72 (mean 21.52 dB)，中等偏重退化。目视 degraded 与 clean 整体接近但略软、疑似有颗粒感，怀疑 noise_gaussian_RGB 与/或 blur_gaussian 主导（PSNR 大幅下降但视觉变化不剧烈）。优先探测 noise（含 noise 时用 --mode signal 校准 severity）与 blur，再排查 compression 与全局色调。",
+    "baseline_psnr": {
+      "pair0": 18.33,
+      "pair1": 21.75,
+      "pair2": 28.32,
+      "pair3": 15.48,
+      "pair4": 23.72,
+      "mean": 21.52
+    }
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "contrast_weaken_scale:3",
+        "thinking": "Round 1 探测: 均值不变+双向截断减少+std 一致降 10-16% → 典型对比度减弱信号; 测 contrast_weaken_scale:3 对比 pair3 基线 15.48dB"
+      },
+      "test_result": {
+        "psnr_rgb": 15.03,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_weaken_scale:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "contrast_weaken_scale:2",
+        "thinking": "cw:3=15.03 低于基线, 目标 std 比率 0.836, 试 cw:2"
+      },
+      "test_result": {
+        "psnr_rgb": 16.4,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "contrast_weaken_scale:1",
+        "thinking": "试 cw:1 更弱对比度减弱"
+      },
+      "test_result": {
+        "psnr_rgb": 16.96,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_weaken_scale:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "cw 系列 CI 0/10 且目标比 cw 模拟更平滑 (hf_lf -25%, ZCD -60%), std 降但层级多样性保留 → 平滑类退化; 测 blur_gaussian:3 (pair3 基线 15.48dB)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.84,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "blur:3 过糊 (hf_lf 目标比模拟高 28%), 试 blur:2"
+      },
+      "test_result": {
+        "psnr_rgb": 22.74,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "试 blur:1 进一步细化 severity"
+      },
+      "test_result": {
+        "psnr_rgb": 19.48,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "quantization_median:3",
+        "thinking": "目标减 std/去双向离群但保留 HF 与色阶多样性 (unique diff=0) → 中值滤波特征; 测 quantization_median:3"
+      },
+      "test_result": {
+        "psnr_rgb": 15.18,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "quantization_median:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:3",
+        "thinking": "排除中值类; 目标块效应略高于 blur 模拟 (block diff +43%), 探测 compression_jpeg:3"
+      },
+      "test_result": {
+        "psnr_rgb": 16.25,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,compression_jpeg:2",
+        "thinking": "单步以 blur 最佳(23.84), 目标块效应略高于 blur 模拟, 测组合 blur:2+jpeg:2 (物理顺序 blur→compression)"
+      },
+      "test_result": {
+        "psnr_rgb": 22.59,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:2",
+        "thinking": "blur:3 单步 23.84 最高, 试叠加 jpeg:2 看 PSNR/CI 是否提升"
+      },
+      "test_result": {
+        "psnr_rgb": 23.59,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,compression_jpeg:2,contrast_weaken_scale:1",
+        "thinking": "blur:2+jpeg:2 后目标两端截断仍少于模拟 → 试加最弱 contrast_weaken:1 (物理顺序 blur→compression→global)"
+      },
+      "test_result": {
+        "psnr_rgb": 20.77,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,compression_jpeg:2,contrast_weaken_scale:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:3",
+        "thinking": "std 降 10-16%/均值保持/双向截断减少/色阶保留 也符合减饱和的通道方差压缩; 探测 saturate_weaken_HSV:3"
+      },
+      "test_result": {
+        "psnr_rgb": 15.18,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "pixelate:3",
+        "thinking": "排查剩余类别: pixelate:3"
+      },
+      "test_result": {
+        "psnr_rgb": 18.85,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "pixelate:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "oversharpen:3",
+        "thinking": "排查剩余类别: oversharpen:3"
+      },
+      "test_result": {
+        "psnr_rgb": 10.46,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "oversharpen:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "quantization_median:1",
+        "thinking": "qm:3 过强 (色阶压至 ~10), 试最弱 qm:1"
+      },
+      "test_result": {
+        "psnr_rgb": 15.38,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "quantization_median:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "quantization_median:2",
+        "thinking": "试 qm:2"
+      },
+      "test_result": {
+        "psnr_rgb": 15.36,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "quantization_median:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "补齐 blur severity 扫描: blur:4"
+      },
+      "test_result": {
+        "psnr_rgb": 23.2,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5",
+        "thinking": "补齐 blur severity 扫描: blur:5"
+      },
+      "test_result": {
+        "psnr_rgb": 22.08,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "thinking": "jpeg:2 组合 CI 7/10 块效应完美匹配, 测试更弱 jpeg:1"
+      },
+      "test_result": {
+        "psnr_rgb": 23.73,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:3",
+        "thinking": "测试更强 jpeg:3 与 jpeg:2 对比"
+      },
+      "test_result": {
+        "psnr_rgb": 23.33,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "thinking": "pair3 上 blur:3+jpeg:1 CI 7/10 验证通过, 验证 pair0 同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 25.21,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "thinking": "pair3 上 blur:3+jpeg:1 CI 7/10 验证通过, 验证 pair1 同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 29.55,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "thinking": "pair3 上 blur:3+jpeg:1 CI 7/10 验证通过, 验证 pair2 同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 32.59,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "thinking": "pair3 上 blur:3+jpeg:1 CI 7/10 验证通过, 验证 pair4 同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 29.92,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:1",
+      "psnr_rgb": 32.59,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:1",
+      "psnr_rgb": 29.92,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:1",
+      "psnr_rgb": 29.55,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:1",
+      "psnr_rgb": 25.21,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 23.84,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:1",
+      "psnr_rgb": 23.73,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:2",
+      "psnr_rgb": 23.59,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:3",
+      "psnr_rgb": 23.33,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "blur_gaussian:4",
+      "psnr_rgb": 23.2,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 22.74,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:2,compression_jpeg:2",
+      "psnr_rgb": 22.59,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "blur_gaussian:5",
+      "psnr_rgb": 22.08,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_gaussian:2,compression_jpeg:2,contrast_weaken_scale:1",
+      "psnr_rgb": 20.77,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 19.48,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "pixelate:3",
+      "psnr_rgb": 18.85,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "contrast_weaken_scale:1",
+      "psnr_rgb": 16.96,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "contrast_weaken_scale:2",
+      "psnr_rgb": 16.4,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "compression_jpeg:3",
+      "psnr_rgb": 16.25,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "quantization_median:1",
+      "psnr_rgb": 15.38,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "quantization_median:2",
+      "psnr_rgb": 15.36,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "quantization_median:3",
+      "psnr_rgb": 15.18,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:3",
+      "psnr_rgb": 15.18,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "contrast_weaken_scale:3",
+      "psnr_rgb": 15.03,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "oversharpen:3",
+      "psnr_rgb": 10.46,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    }
+  ],
+  "final_decision": {
+    "pipeline": "blur_gaussian:3,compression_jpeg:1",
+    "verdict": "UNCERTAIN",
+    "psnr": 28.2,
+    "reasoning": "统计特征 (均值不变/std 降 10-16%/双向截断减少/色阶保留) 指向平滑类而非噪声或全局色调; blur severity 1-5 扫描 19.48/22.74/23.84/23.20/22.08 峰值 :3; contrast_weaken/pixelate/oversharpen/saturate_weaken/quantization_median 全部劣于 blur 被排除; 加入 jpeg 后 block_boundary 误差从 53% 降至 9-16% 且 5 对 CI>=7/10 (pair4=10/10) 确认 JPEG; jpeg 1/2/3 在 pair3 PSNR 23.73/23.59/23.33, 取最弱 :1。5 对 PSNR 25.21/29.55/32.59/23.73/29.92 (mean 28.20), 各对较基线 +4.3~+8.3dB; 残余为 blur 核形态差异。"
+  }
+}
