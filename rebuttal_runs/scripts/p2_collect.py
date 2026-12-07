@@ -51,6 +51,10 @@ def main():
     # reuse_p2_b_qwen.py (setA support PSNR over the four saved steps).
     b = [json.loads(l) for l in open(P2 / "selection/selection_B_qwen.jsonl") if l.strip()]
     c = [parse_run("C", sid) for sid in SID]
+    a0 = [parse_run("A0", sid) for sid in SID]
+    b0 = [parse_run("B0", sid) for sid in SID]
+    c0 = [parse_run("C0", sid) for sid in SID]
+    d0 = [parse_run("D0", sid) for sid in SID]
     d_new = [parse_run("D", sid) for sid in sorted(NON_DEFAULT)]
     e = [json.loads(l) for l in open(P2 / "selection/E_dc_rs.jsonl") if l.strip()]
     f = [json.loads(l) for l in open(P2 / "selection/F_full.jsonl") if l.strip()]
@@ -64,7 +68,9 @@ def main():
         d_reuse.append(r)
     d = d_reuse + d_new
     for name, rows in (("A_random", a), ("B_qwen", b), ("C_dc_star", c),
-                       ("D_dc", d), ("E_dc_rs", e), ("F_full", f)):
+                       ("D_dc", d), ("E_dc_rs", e), ("F_full", f),
+                       ("A0_random_swin", a0), ("B0_qwen_swin", b0),
+                       ("C0_dc_star_swin", c0), ("D0_swin", d0)):
         assert len(rows) == 24, (name, len(rows))
         for r in rows:
             assert (ROOT / r["checkpoint"]).exists(), r["checkpoint"]
@@ -73,7 +79,7 @@ def main():
             for r in rows:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(name, len(rows))
-    print("A/B/C/D/E/F selections written")
+    print("A/B/C/D/E/F + A0/B0/C0/D0 selections written")
 
 
 if __name__ == "__main__":
