@@ -85,7 +85,26 @@
 | FAPE-IR | 本地无权重，需从 HuggingFace 下载大模型，本次未运行 |
 | JarvisIR / ProWess / IRAgent | 本地无代码/权重，论文表为空，本次未运行 |
 
+### 3.6 AgenticIR 审计（2026-12-08）
+
+同一 1,280 块、同一 LQ/GT、同一 `eval_paired` 指标下的控制实验：
+
+| Pipeline | PSNR | SSIM | LPIPS | 说明 |
+|---|---:|---:|---:|---|
+| AgenticIR adapted（planner JPEG-CAR→denoise，SR excluded） | 31.812 | 0.7900 | 0.4433 | 写入主表的 as-executed 行；qwen3-vl-plus planner；工具 SwinIR jpeg40→noise50 |
+| 纯 SwinIR noise50（无 JPEG-CAR） | **33.663** | **0.8211** | **0.4181** | 单工具控制；比 adapted 高 **1.85 dB** |
+| 纯 SwinIR noise25（无 JPEG-CAR） | 31.199 | 0.6937 | 0.4376 | σ 等级控制 |
+| In-domain Restormer（SIDD-trained `real_denoising.pth`） | **39.929** | **0.9250** | **0.2957** | 原 AgenticIR 工具集参考；**in-domain，不可与 zero-shot 基线混排**；vs M_blind **+9.295 [8.367,10.216]**，40/40 场景 |
+
+结论：
+- adapted 行可复现（逐图复算 PSNR/SSIM 误差 0；skimage SSIM 一致；R/B swap 显著降分，色域正确；final > LQ 1,280/1,280）。逐图指标：`E4/sidd/agenticir_sidd/agenticir_metrics.jsonl`。
+- **规划器的 JPEG-CAR 步骤有害**：SIDD sRGB 块被误判为 JPEG very high；JPEG-CAR 后 noise50 从 33.663 降到 31.812（−1.85 dB）。noise50 也优于 noise25（+2.46 dB）。
+- **原 AgenticIR 工具集是 in-domain**：SIDD-trained Restormer 39.929，远高于所有 zero-shot 方法；因此 in-domain 结果单列参考，不能放进 zero-shot 主表，也不能用 adapted 31.812 代表原系统上限。
+- adapted 行的 denoising 工具由我们固定为 SwinIR noise50（规划器未执行到该子任务；conda 工具环境缺失；原 `qwen-vl-max` 不可用）；这是受限工具集复现，不是原 AgenticIR 的完整系统。in-domain Restormer 逐图指标：`E4/sidd/agenticir_sidd/agenticir_restormer_lq_metrics.jsonl`。
+
 ## 4. 结果（full 1,280，40 场景等权宏平均）
+
+**SIDD 训练数据使用**：主表 learned 方法中，仅 **N2N-ft**（5 对 support 自监督，无 GT）与 **DIP**（逐测试块优化；support GT 校准步数）使用了 SIDD 数据；其余（X-Restormer、DFPIR official/blinded/ft、M_blind、AutoIR/Skill、Rule、PromptIR、AirNet、DCPT、R2R、DATPRL、N2N、MambaIRv2）均为非 SIDD 训练（DIV2K/BSD 合成退化或官方 5D/all-in-one 权重），zero-shot 评测。AgenticIR 的 SIDD-trained Restormer 属 in-domain，单列参考（3.6），不进入 zero-shot 主表。
 
 | 方法 | 类别 | PSNR / SSIM / LPIPS | Δ vs M_blind [95% CI] | 胜场 | no_overlap1275 |
 |---|---|---|---:|---:|---:|
@@ -117,7 +136,7 @@
 3. **AutoIR 没有真实 SIDD 优势**：0.46M RestoreNet specialist 30.588，低于 DFPIR-ft 1.39 dB；说明 Skill 预测的 `YCrCb:1` 可迁移，但模型容量/优化是瓶颈。
 4. **MambaIR-V2 ColorDN-15（18.329）在真实 SIDD 上分布外失败**；它是官方 v2 唯一的 color-denoising checkpoint（level15 已与 SIDD 中位噪声匹配）。
 5. **N2N-ft（22.852）与 DIP（26.152）低于 M_blind**；N2N-ft 在 5 个 support 块上自监督 loss→0 但不跨场景泛化（与论文 N2N-ft 不如 N2N 一致）。
-6. **AgenticIR（adapted）31.812 / 0.7900 / 0.4433**：`qwen3-vl-plus` 规划器（gpt4v 模式）在 SIDD support 上给出 JPEG-CAR → denoising → SR；SR 因 256×256 原生 GT 排除，实际执行为 SwinIR jpeg40 → noise50。相对 M_blind **+1.178 [+0.281,+2.091]**（25/40 场景），PSNR 接近 X-Restormer/DFPIR-ft，但 LPIPS 0.443 差于 M_blind 0.414。该结果是 agent+工具集协议，不能与 zero-shot all-in-one 直接等同。
+6. **AgenticIR 审计（2026-12-08）**：adapted（JPEG-CAR→noise50，SR 排除）31.812 / 0.7900 / 0.4433（+1.178 vs M_blind，25/40）；但纯 SwinIR noise50 **33.663**（JPEG-CAR 步骤 **−1.85 dB**），noise25 31.199；原工具集 SIDD-trained Restormer **39.929 / 0.9250 / 0.2957**（**+9.295 [+8.367,+10.216]**，40/40 场景；in-domain，不可与 zero-shot 基线混排）。adapted 行不是原 AgenticIR 上限，详见 3.6。
 
 ## 6. 复现命令
 

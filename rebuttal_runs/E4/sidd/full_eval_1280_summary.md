@@ -25,3 +25,5 @@ Support overlap: 5 blocks (keys 0/32/64/96/128).
 | DFPIR-ft | 31.982 | 0.7997 | 0.3638 | 31.837 | +0.145 | 32.481 | 31.982 | 0 |
 
 `no_overlap1275` excludes the 5 support blocks; see JSON for detail.
+
+**AgenticIR audit (2026-12-08)**: adapted (JPEG-CAR→noise50, SR excluded) 31.812; **pure SwinIR noise50 33.663** (JPEG-CAR step −1.85 dB), noise25 31.199; **in-domain SIDD-trained Restormer 39.929 / 0.9250 / 0.2957** (+9.295 vs M_blind, 40/40) is in-domain and is **not comparable** to the zero-shot methods in this table; it is kept as a separate toolset reference. See SIDD_BENCHMARK.md §3.6.
