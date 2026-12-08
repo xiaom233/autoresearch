@@ -149,7 +149,10 @@ def main():
     lines += ["", "Paired scene-level bootstrap (10k) is in `P2_swin_differences.csv`. "
               "All fixed-backbone cells use the same DS-1017 DC sources and the P2 protocol; "
               "D0 vs D isolates SimpleGate, E vs D0 is the full RS effect, E vs D is the "
-              "scenario-specific part beyond the Swin+SG default."]
+              "scenario-specific part beyond the Swin+SG default. D0's blind_0020 entry uses "
+              "its R1 corrected DC (blur_glass:3 + contrast_weaken_stretch:4; "
+              "RSfix_0020_swin) because the R0 DC misidentified glass/stretch; the other 23 "
+              "scenarios use the R0 DC (original D0 files kept as *_originalR0DC.*)."]
     (P2 / "P2_swin_table.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
