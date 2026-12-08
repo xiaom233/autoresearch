@@ -72,14 +72,16 @@
 |---|---|
 | N2N | 官方 `model_gauss5-50_b4e100r02.pth`（论文协议默认 Gaussian-like，**不使用 σ25 专用 checkpoint**），zero-shot；UNet 48ch，pad32 reflect |
 | N2N-ft | 从 gauss5-50 初始化；在 **5 对 SIDD support degraded 块**上自监督 N2N 邻居对微调（**不用 clean GT**）；241,504 samples（论文 N2N-ft 预算：242 epochs × 1000 patches，batch4，lr3e-4，milestones 20/40/60/80%，gamma 0.5）；保存 final model |
-| DIP | 逐块 Deep Image Prior 优化；在 **5 对 support 上用 GT 校准**迭代数（每对 best step 336/177/191/590/525，中位 **336**），测试块固定 336 步；input noise depth 8，var 1/10；5 尺度 skip net（8–128 channels，bilinear，reflection，LeakyReLU）；Adam lr 1e-3；每块确定性 seed |
+| DIP（Ulyanov et al.，单网络） | 逐块 Deep Image Prior 优化（实现复用官方 Double-DIP 仓库的 skip 网络与 `doubledip` 环境，但**不是** Double-DIP 的双网络分解）；在 **5 对 support 上用 GT 校准**迭代数（每对 best step 336/177/191/590/525，中位 **336**），测试块固定 336 步；input noise depth 8，var 1/10；5 尺度 skip net（8–128 channels，bilinear，reflection，LeakyReLU）；Adam lr 1e-3；每块确定性 seed |
 | N2N-σ25（仅敏感性） | 官方 `model_gauss25_b4e100r02.pth`；**不属于论文 N2N 协议，不进入主表/结论**；逐图行在 `E4/sidd/full_eval_1280_sensitivity/` |
+| AgenticIR（adapted） | `qwen3-vl-plus` 规划器（gpt4v 模式）在 SIDD support 块上规划为 JPEG-CAR → denoising → SR；**SR 因 SIDD GT 为 256×256 原生分辨率而排除**；工具 SwinIR colorCAR jpeg40 → SwinIR colorDN noise50；1,280 块，逐图输出 |
+
+> **DIP SSIM 数据级复核（2026-12-07）**：从 NAFNet SIDD validation lmdb 重建 1,280 块（160 个 support 场景的 degraded 哈希全部匹配），用与评分相同的 `eval_paired` SSIM 逐图复算，DIP **0.7545 完全复现**（逐图误差 0）；skimage 高斯 SSIM（data_range=1, σ=1.5）交叉验证同量级（DIP≈0.81、LQ≈0.30–0.35、N2N≈0.36–0.41）。高 SSIM 的来源：SIDD GT 本身平滑（Laplacian var≈45），LQ 噪声强（≈2607）；DIP 输出极平滑（≈13.5）且对比度 std 接近 GT（14.5 vs 14.7），SSIM 因此偏高。**DIP 低 PSNR 主要来自全局光度偏置**：逐图均值偏移均值 +7.3（std 13.3，p90 +28，暗场景更亮），PSNR 对偏置敏感而 SSIM 的亮度项（C1=1e-4）几乎不敏感；仅做逐通道均值校正后 DIP 为 **PSNR 31.638 / SSIM 0.8282**（原始 26.152 / 0.7545），说明其结构恢复远好于原始 PSNR 所示，但主表保留未校正的原始输出。N2N(σ50) 对 SIDD 去噪不足（输出 Laplacian≈1560），SSIM 仅 0.414。**代码/色域链路（RGB、PNG、同一 SSIM 实现）无错位**；复核脚本 `rebuttal_runs/scripts/verify_sidd_dip_ssim.py`。
 
 ### 3.5 未运行 / 不可运行
 
 | 方法 | 原因 |
 |---|---|
-| AgenticIR | agent 系统，工具集包含 SIDD-trained Restormer（in-domain），与 zero-shot 基线不可直接比较；需单独协议/API 成本，本次未运行 |
 | FAPE-IR | 本地无权重，需从 HuggingFace 下载大模型，本次未运行 |
 | JarvisIR / ProWess / IRAgent | 本地无代码/权重，论文表为空，本次未运行 |
 
@@ -89,6 +91,7 @@
 |---|---|---|---:|---:|---:|
 | DFPIR-ft | few-shot 同预算 | **31.982 / 0.7997 / 0.3638** | **+1.349 [+0.535,+2.190]** | 27/40 | 31.974 |
 | X-Restormer | 专用 σ50 | **31.954 / 0.7163 / 0.4213** | **+1.320 [+0.154,+2.558]** | 19/40 | 31.953 |
+| AgenticIR（adapted，SR excl.） | agent（qwen3-vl-plus） | **31.812 / 0.7900 / 0.4433** | **+1.178 [+0.281,+2.091]** | 25/40 | 31.810 |
 | DFPIR-blinded | 项目参考 | 31.395 / 0.8205 / 0.3935 | +0.761 [−0.329,+1.901] | 22/40 | 31.389 |
 | M_blind | 项目模型 | 30.634 / 0.6949 / 0.4143 | 0 | — | 30.630 |
 | AutoIR/Skill | ours（0.46M） | 30.588 / 0.6743 / 0.4512 | −0.045 [−0.720,+0.638] | 24/40 | — |
@@ -114,6 +117,7 @@
 3. **AutoIR 没有真实 SIDD 优势**：0.46M RestoreNet specialist 30.588，低于 DFPIR-ft 1.39 dB；说明 Skill 预测的 `YCrCb:1` 可迁移，但模型容量/优化是瓶颈。
 4. **MambaIR-V2 ColorDN-15（18.329）在真实 SIDD 上分布外失败**；它是官方 v2 唯一的 color-denoising checkpoint（level15 已与 SIDD 中位噪声匹配）。
 5. **N2N-ft（22.852）与 DIP（26.152）低于 M_blind**；N2N-ft 在 5 个 support 块上自监督 loss→0 但不跨场景泛化（与论文 N2N-ft 不如 N2N 一致）。
+6. **AgenticIR（adapted）31.812 / 0.7900 / 0.4433**：`qwen3-vl-plus` 规划器（gpt4v 模式）在 SIDD support 上给出 JPEG-CAR → denoising → SR；SR 因 256×256 原生 GT 排除，实际执行为 SwinIR jpeg40 → noise50。相对 M_blind **+1.178 [+0.281,+2.091]**（25/40 场景），PSNR 接近 X-Restormer/DFPIR-ft，但 LPIPS 0.443 差于 M_blind 0.414。该结果是 agent+工具集协议，不能与 zero-shot all-in-one 直接等同。
 
 ## 6. 复现命令
 
@@ -159,5 +163,5 @@ python rebuttal_runs/scripts/aggregate_e4_sidd_full1280.py
 6. **N2N-ft**：自监督于 5 对 support degraded 块，不使用 clean GT；final model，无 test 反馈。
 7. **DFPIR-ft**：DIV2K + 预测 `YCrCb:1`，1.5 GPU-h；support PSNR 选点（best = T1/3）；不使用 SIDD GT 做梯度；T2/3 与 last 更差。
 8. **DFPIR official 5D**：CLIP σ=25 官方接口；随机 text 的 23.291 属非官方协议，不能混用。
-9. **未运行**：AgenticIR（agent 系统，工具含 SIDD-trained Restormer，需单独协议）；FAPE-IR（无本地权重）；JarvisIR/ProWess/IRAgent（无本地代码/权重）。
+9. **未运行**：FAPE-IR（无本地权重）；JarvisIR/ProWess/IRAgent（无本地代码/权重）。
 10. **指标口径**：全部为 RGB joint-MSE PSNR；不报告 YCbCr PSNR。旧的 1,120 块（35 场景）为 scene-disjoint sensitivity，主表以 1,280 为准。
