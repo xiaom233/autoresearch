@@ -1,0 +1,190 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=1.0087 (<1.05), unique_G=256 both, dct_zero_ratio=0.289",
+      "blur": "BLUR_UNLIKELY: gm_ratio=0.9939, spectral_slope_ratio=0.9875, FFT_anisotropy=0.00, pca=0.0",
+      "noise": "NO_NOISE: noise_prior_sigma=0.0 (<2); spatial_corr=0.9908 high but sigma=0 -> residual structure from global transform, not noise",
+      "global": "BRIGHTNESS_brighten + SATURATION_weaken: mean_shift=10.1, saturation_chroma_ratio=0.2032 (strong desaturation), variance_ratio=0.8435, contrast_spread_ratio=0.9589 (~1 -> not contrast); clipped_fraction=0.0002"
+    },
+    "mode": "PSNR (sigma=0.0)",
+    "suspected": [
+      "saturate_weaken (sev4-5)",
+      "brightness_brighten (sev1, confounded with saturation-in-HSV lifting V)"
+    ],
+    "ruled_out": [
+      "compression",
+      "blur",
+      "noise",
+      "quantization (unique_G=256)"
+    ],
+    "gamma_suspect": "residual_intensity_corr=-0.4283 -> gamma-based brighten variant possible (brightness_*_gamma_*)"
+  },
+  "qwen_gate": {
+    "available": false,
+    "triggered": false,
+    "reason": "noise_prior_sigma=0.0 <2 -> NO_NOISE, Step 0.5 gate not triggered (boundary is 2<sigma<10)"
+  },
+  "noise_6step_check": {
+    "applicable": false,
+    "diagnosis": "NO_NOISE: noise_prior_sigma=0.0. 6-step §B not required per SKILL (sigma<2 -> NO_NOISE). Raw-residual auxiliary values from run_full_analysis step2: impulse_zero_ratio=0.4548, spatial_corr=0.9908, cross_channel_corr=0.3366, residual_intensity_corr=-0.4283; these reflect structured residual of the global HSV transform (desaturation pulls channels toward V -> intensity-dependent residual), not random noise. Final candidate saturate_weaken_HSV:4 reproduces pair0 pixel-perfectly (PSNR=inf), proving residual contains zero stochastic component."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:5",
+        "thinking": "full_analysis global 信号: mean_shift=10.1 + saturation_chroma_ratio=0.2032(强去饱和) + variance_ratio=0.844, 无 compression/blur/noise; 按分析器建议测试 brightness(shift HSV,sev1)+saturate_weaken(HSV,sev5), 顺序 brightness(p0)->saturation(p2)"
+      },
+      "test_result": {
+        "psnr_rgb": 19.35,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "sev扫描: saturate_weaken_HSV 映射 c=[0.7,0.55,0.4,0.2,0.0]; 测得 saturation_chroma_ratio=0.2032 精确接近 c=0.2=sev4, 而 sev5 是全灰度(与目标 chroma=20% 矛盾)。同时测试单步(无 brightness)以检验 mean_shift=10.1 是否完全由 HSV 去饱和抬升 V 造成"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "support pair1 复核: pair0 上 saturate_weaken_HSV:4 达 PSNR=inf 像素级精确匹配"
+      },
+      "test_result": {
+        "psnr_rgb": 71.42,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "support pair2 复核: pair0 上 saturate_weaken_HSV:4 达 PSNR=inf 像素级精确匹配"
+      },
+      "test_result": {
+        "psnr_rgb": 71.46,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "support pair3 复核: pair0 上 saturate_weaken_HSV:4 达 PSNR=inf 像素级精确匹配"
+      },
+      "test_result": {
+        "psnr_rgb": 71.06,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "support pair4 复核: pair0 上 saturate_weaken_HSV:4 达 PSNR=inf 像素级精确匹配"
+      },
+      "test_result": {
+        "psnr_rgb": 71.01,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "LIKELY",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": 71.46,
+      "ci_pass": "10/10",
+      "verdict": "LIKELY",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": 71.42,
+      "ci_pass": "10/10",
+      "verdict": "LIKELY",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": 71.06,
+      "ci_pass": "10/10",
+      "verdict": "LIKELY",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": 71.01,
+      "ci_pass": "10/10",
+      "verdict": "LIKELY",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:5",
+      "psnr_rgb": 19.35,
+      "ci_pass": "6/10",
+      "verdict": "POOR",
+      "mode": "psnr",
+      "round": 1
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "saturate_weaken_HSV",
+        "severity": 4,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "LIKELY",
+    "rationale": "pair0 PSNR=inf dB (像素级精确复现, CI 10/10); support pair1-4 PSNR=71.42/71.46/71.06/71.01 dB (CI 10/10 全部)。单步 saturate_weaken_HSV sev4 (S×0.2) 与测得 saturation_chroma_ratio=0.2032 精确吻合。分析器的 brightness 建议为假阳性: mean_shift=10.1 与 variance_ratio=0.844 均由 HSV 去饱和把通道拉向 V=max 所致; 显式 brightness 步骤使 PSNR 降至 19.35 dB 故排除。无 compression (bb=1.009)、无 blur (gm_ratio=0.994)、无 noise (sigma=0.0, PSNR=inf 证明零随机成分)。"
+  }
+}

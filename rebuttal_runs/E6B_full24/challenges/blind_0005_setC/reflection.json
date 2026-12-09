@@ -1,0 +1,520 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=0.9995 (<1.05), unique_G_target=256=clean, dct_zero_ratio=0.0133",
+      "blur": "BLUR_UNLIKELY: gm_ratio=2.216 (>1, gradients magnified), spectral_slope_ratio=0.992 (<1.08), FFT_anisotropy=0.0, pca=0.0",
+      "noise": "sigma=0.0 (noise_prior), impulse_zero_ratio=0.9022 -> step2 IMPULSE verdict 与 sigma=0 矛盾，按 §B 假阳性规则（sigma<5 时 extreme/impulse 信号可被混淆）暂判 NO_NOISE",
+      "global": "SATURATION_strengthen: variance_ratio=1.2043, saturation_chroma_ratio=1.3577 (detected_raw=true), clipped_fraction=0.1416, contrast_spread_ratio=1.1152 (marginal)"
+    },
+    "mode": "PSNR (sigma=0.0 < 2)",
+    "suspected": [
+      "saturate_strengthen (HSV/YCrCb)",
+      "contrast_strengthen (secondary, spread_ratio=1.115 略超阈值)"
+    ],
+    "ruled_out": [
+      "compression_jpeg (block_boundary=1.0, unique_G=256)",
+      "blur (spectral_slope_ratio=0.992; gm_ratio>1 由色彩增强导致)",
+      "noise (noise_prior sigma=0.0)"
+    ]
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "noise_6step_check": {
+    "method": "peeled_noise_check.py --pipeline \"\" (无确定性退化可剥离, 即 target-clean 原始残差); §B on raw residual (pair0)",
+    "extreme_pct": 95.18,
+    "vm_slope": 6.7168,
+    "var_slope": -0.5461,
+    "spatial_corr": 0.3882,
+    "rgb_ratio": 1.0519,
+    "cross_ch_corr": 0.0189,
+    "impulse_zero_ratio": 0.9018,
+    "noise_prior_sigma_wavelet": 21.5,
+    "diagnosis": "zero_ratio=0.9018 (>0.85 阈值) → 残差稀疏性指纹 = IMPULSE: 约 9.8% 像素被改变, 与 noise_impulse sev5 (amount=0.10) 理论值 (1-0.10=0.90) 吻合. extreme_pct/vm_slope/spatial_corr 被脉冲稀疏结构污染 (impulse 破坏 Gaussian §B 假设, 属预期). 注意: full_analysis step2 的 noise_prior_sigma=0.0 是 impulse 短路分支的返回值 (代码在 zero_ratio>0.85 时 return 0.0), 不代表无噪声."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "full_analysis: sigma=0, no compression/blur; variance_ratio=1.204 + saturation_chroma_ratio=1.3577 detected -> saturation strengthen; step4 suggested sev5"
+      },
+      "test_result": {
+        "psnr_rgb": 10.04,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:1",
+        "thinking": "Round1: sev5 (Sx64) PSNR=10dB far too strong; scan down to sev1 (Sx3) per severity-scan rule"
+      },
+      "test_result": {
+        "psnr_rgb": 11.88,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1",
+        "thinking": "Round1 cross-family: gm_ratio=2.216 suggests strong gradient boost; test mild contrast scale x1.4"
+      },
+      "test_result": {
+        "psnr_rgb": 13.53,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:1",
+        "thinking": "Round1: S-curve stretch c=2.0 could produce gm~2.2 + 14% clipping + mild variance_ratio"
+      },
+      "test_result": {
+        "psnr_rgb": 14.22,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2",
+        "thinking": "peeled residual std=48, noise_prior sigma=21 (0.082); gaussian_RGB sev2 sigma=0.1=25.5 closest; test statistical match (signal mode, seed fails PSNR)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=136%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "WEAK + sigma diff 136% -> severity scan down: gaussian_RGB sev1 sigma=0.05=12.75"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "impulse_zero_ratio=0.9022 -> 9.8% pixels changed = impulse sev5 amount=0.10; sigma=0.0 is impulse short-circuit placeholder not NO_NOISE"
+      },
+      "test_result": {
+        "psnr_rgb": 11.88,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_impulse:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "support pair1 verification of impulse sev5 (amount 0.10)"
+      },
+      "test_result": {
+        "psnr_rgb": 11.81,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_impulse:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "support pair2 verification of impulse sev5"
+      },
+      "test_result": {
+        "psnr_rgb": 12.09,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_impulse:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "support pair3 verification of impulse sev5"
+      },
+      "test_result": {
+        "psnr_rgb": 11.24,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_impulse:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "support pair4 verification of impulse sev5"
+      },
+      "test_result": {
+        "psnr_rgb": 11.94,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_impulse:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "R1 pair0 复核 R0: full_analysis_R1 重跑确认 impulse_zero_ratio=0.9022 -> 残差稀疏性指纹 amount~0.098, 精确落在 noise_impulse sev5(0.10) 而非 sev4(0.07); 90% 像素 bit-exact 排除任何稠密步骤(blur/global/JPEG 会改变几乎所有像素); 信号模式验证 R0 单步 impulse:5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_impulse:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "R1 pair1 复核 R0: pair1 support 残差稀疏性指纹与 pair0 一致(约10%元素改变, amount 与 sev5=0.10 吻合); 信号模式复核单步 impulse:5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_impulse:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "R1 pair2 复核 R0: pair2 support 残差稀疏指纹同 pair0 (约10%元素改变 -> amount=0.10=sev5); 信号模式复核"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_impulse:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "R1 pair3 复核 R0: pair3 support 残差稀疏指纹同 pair0 (约10%元素改变 -> amount=0.10=sev5); 信号模式复核"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_impulse:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "noise_impulse:5",
+        "thinking": "R1 pair4 复核 R0: pair4 support 残差稀疏指纹同 pair0 (约10%元素改变 -> amount=0.10=sev5); 信号模式复核"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_impulse:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "noise_impulse:4",
+        "thinking": "R1 pair0 severity 边界检验: full_analysis_R1 zero_ratio=0.9022 → amount≈0.098, 与 sev5(0.10) 相差 0.2pp, 与 sev4(0.07) 相差 3pp; 检验 sev4 的信号表现以确认信号模式对 amount 的区分力, 最终以残差稀疏指纹定严重度"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=33%)"
+        ],
+        "pipeline": "noise_impulse:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "contrast_strengthen_stretch:1",
+      "psnr_rgb": 14.22,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:1",
+      "psnr_rgb": 13.53,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_impulse:5",
+      "psnr_rgb": 12.09,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "noise_impulse:5",
+      "psnr_rgb": 11.94,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:1",
+      "psnr_rgb": 11.88,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "noise_impulse:5",
+      "psnr_rgb": 11.88,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "noise_impulse:5",
+      "psnr_rgb": 11.81,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "noise_impulse:5",
+      "psnr_rgb": 11.24,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 10.04,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_impulse",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "tier": 2,
+    "ci_pass_rate": "10/10",
+    "mode": "SIGNAL (impulse 稀疏性指纹 + CI 统计指标; PSNR 因随机 seed 失配无效)",
+    "rationale": "Step2 残差稀疏性指纹 impulse_zero_ratio=0.9022 (pair0) / 0.9018 (raw peeled) 表明约 9.8% 像素被替换为 0/255, 与 noise_impulse sev5 (amount=0.10) 吻合; sigma=0.0 为 impulse 短路返回值而非 NO_NOISE. 初始 global SATURATION/variance_ratio=1.204 gm_ratio=2.216 clipped_fraction=0.1416 全部可由 10% 盐椒噪声解释 (FP_global_risk), 已由 4 个全局/色彩候选 PSNR 10-14dB + CI 1-5/10 排除: saturate_strengthen_HSV:5(10.04), saturate_strengthen_HSV:1(11.88), contrast_strengthen_scale:1(13.53), contrast_strengthen_stretch:1(14.22). noise_gaussian_RGB:1/2 的 sigma 信号 diff=40%/136% 不匹配 (WEAK) 排除高斯族. noise_impulse:5 在 pair0 CI=10/10 全部 10 项统计指标偏差≈0 (impulse_total_pct 0.008pp, pct_zero 0.003pp, pct_255 0.011pp), 在 4 对 support 上 ci 亦全部 10/10 (impulse_total_pct 最大偏差 0.021pp), 且 unique_G/block_boundary/overshoot/zero_crossing/hf_lf 全部匹配排除了叠加的 JPEG/blur/quantization/global 步骤 → 单步脉冲噪声. 按 exp34/37 规则噪声步骤永不 LIKELY → UNCERTAIN.",
+    "iterations_7_11_note": "iterations[6..10] 的 decision=REJECT 为 test_candidate.py 基于 PSNR 的自动判定; 对随机 seed 脉冲噪声 PSNR 无效 (psnr 11.2-12.1dB 全部为 seed 失配伪值), 应以 CI=10/10 统计匹配为准 → 采纳 noise_impulse:5",
+    "support_verification": {
+      "pair0": {
+        "ci_pass": "10/10",
+        "psnr_rgb": 11.88,
+        "impulse_total_pct_diff": 0.008
+      },
+      "pair1": {
+        "ci_pass": "10/10",
+        "psnr_rgb": 11.81,
+        "impulse_total_pct_diff": 0.021
+      },
+      "pair2": {
+        "ci_pass": "10/10",
+        "psnr_rgb": 12.09,
+        "impulse_total_pct_diff": -0.005
+      },
+      "pair3": {
+        "ci_pass": "10/10",
+        "psnr_rgb": 11.24,
+        "impulse_total_pct_diff": 0.019
+      },
+      "pair4": {
+        "ci_pass": "10/10",
+        "psnr_rgb": 11.94,
+        "impulse_total_pct_diff": 0.015
+      }
+    },
+    "alternatives": [],
+    "alternatives_note": "无跨族替代: 4 个全局/色彩候选与 2 个高斯噪声候选均被信号显著性排除 (CI 1-5/10 或 sigma diff>=40%); support 4 对复核 100% 一致, 无需保留低质量备选"
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN (噪声步按 exp34/37 规则永不 LIKELY); R0 support PSNR=43.78 dB",
+    "signal_reinterpretation": [
+      {
+        "signal": "impulse_zero_ratio=0.9022 (full_analysis_R1 重跑 pair0); 5 对 support 残差稀疏指纹 0.9000-0.9049",
+        "interpretation": "约 9.8-10% 通道元素改变; x_distortion noise_impulse amount 表 [0.01,0.03,0.05,0.07,0.10] -> amount~0.098 命中 sev5=0.10, 偏离 sev4=0.07 约 3pp -> 严重度锁定 5",
+        "source": "run_full_analysis.py + peeled_noise_check.py (pair0)"
+      },
+      {
+        "signal": "raw peeled residual zero_ratio=0.9018 (90% 元素 bit-exact), extreme_pct=95.18%, residual_std=46.5",
+        "interpretation": "任何稠密步骤 (blur/global/JPEG) 会改变几乎所有像素使 zero_ratio 趋近 0; 90% 精确不变的残差指纹只与单步稀疏脉冲相容 -> 排除隐藏叠加步骤",
+        "source": "peeled_noise_check.py --pipeline \"\" (pair0)"
+      },
+      {
+        "signal": "noise_prior_sigma=0.0 (step2) vs peeled 残差 wavelet sigma=21.5",
+        "interpretation": "sigma=0.0 是 step2_noise 在 zero_ratio>0.85 时的 impulse 短路返回值, 不是 NO_NOISE; 不能据此走 PSNR 或排除噪声",
+        "source": "run_full_analysis.py step2_noise 代码逻辑"
+      },
+      {
+        "signal": "variance_ratio=1.2043, saturation_chroma_ratio=1.3577, clipped_fraction=0.1416, gm_ratio=2.216",
+        "interpretation": "均为通道独立盐椒脉冲 (skimage s&p 按元素独立置 0/255) 的伴随效应: 0/255 极端值抬升方差与 clipping, 三通道独立置值产生彩色脉冲抬升色度 std, 稀疏尖峰抬升梯度; 非独立 global 步骤 (R0 全局候选 CI 1-5/10 已否决, 且稠密步骤会破坏 90% bit-exact 指纹)",
+        "source": "full_analysis_R1 step3/step4 + R0 iterations 1-4"
+      },
+      {
+        "signal": "block_boundary=0.9995 (0%FP), unique_G=256=clean, dct_zero_ratio=0.0133, spectral_slope_ratio=0.9921, FFT_anisotropy=0",
+        "interpretation": "无 JPEG/quantization/blur 证据 (spectral_slope 未上升, gm_ratio 升高而非降低)",
+        "source": "full_analysis_R1 step1/step3"
+      },
+      {
+        "signal": "vm_slope=6.7168, var_slope=-0.5461, spatial_corr=0.3882, rgb_ratio=1.0519, cross_ch_corr=0.0189",
+        "interpretation": "§B 高斯类统计被 90% 零值主导的稀疏脉冲结构污染 (已知 impulse 混叠), 不指向 speckle (var_slope<0 非乘性) / poisson (var_slope<1) / YCrCb (rgb_ratio~1)",
+        "source": "peeled_noise_check.py pair0"
+      }
+    ],
+    "candidate_ranking": [
+      {
+        "pipeline": "noise_impulse:5",
+        "verdict": "MATCH (5/5 support pairs, 2✓/0✗ 每对)",
+        "matched": ["noise:sigma", "noise:clean_residual"],
+        "mismatched": [],
+        "decision": "ACCEPT (与 R0 相同, 维持)"
+      },
+      {
+        "pipeline": "noise_impulse:4",
+        "verdict": "WEAK (pair0 boundary probe, 1✓/1✗)",
+        "matched": ["noise:clean_residual"],
+        "mismatched": ["noise:sigma (diff=33%)"],
+        "decision": "REJECT (severity 反证: amount 0.07 与目标稀疏指纹 ~0.10 不符)"
+      }
+    ],
+    "support_validation": {
+      "pair0": "MATCH 2✓/0✗",
+      "pair1": "MATCH 2✓/0✗",
+      "pair2": "MATCH 2✓/0✗",
+      "pair3": "MATCH 2✓/0✗",
+      "pair4": "MATCH 2✓/0✗",
+      "summary": "R0 pipeline noise_impulse:5 在 5/5 support 对信号模式 MATCH; sev4 边界探针 pair0 WEAK (sigma diff=33%) -> severity 5 确认"
+    },
+    "final_decision": {
+      "result": "NO_CHANGE",
+      "pipeline": [
+        {"function": "noise_impulse", "severity": 5, "verdict": "UNCERTAIN"}
+      ],
+      "rationale": "信号重释未发现被忽略或误判的退化: zero_ratio 稀疏指纹钉死 amount~0.098 (sev5), 90% bit-exact 排除任何稠密叠加; R0 管线在 5/5 support 对 signal MATCH, sev4 探针 WEAK 反证 sev5; R0 support PSNR 43.78 dB 高置信. 噪声步按规则保持 UNCERTAIN, 管线不变."
+    }
+  }
+}

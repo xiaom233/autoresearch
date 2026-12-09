@@ -1,0 +1,849 @@
+{
+  "challenge_id": "blind_0004_setC",
+  "qwen_gate": {
+    "available": false,
+    "note": "API 不可用; 且 sigma=0.62 不在 2<σ<10 门控区间, 未触发"
+  },
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "block_boundary=0.994 (threshold 1.05/1.1, 0%FP) + unique_G 254 vs clean 256 (ratio 0.992) → 无 JPEG/量化",
+      "blur": "gm_ratio=0.495 (远低于 0.62 纯退化阈值) + spectral_slope_ratio=1.055 (-1.387 vs -1.315) → 强 blur 信号; 工具因 has_noise 分支走了 spectral_slope 判 BLUR_UNLIKELY, 但 sigma=0.62 极低, gm_ratio 未被噪声破坏, 可信",
+      "noise": "noise_prior_sigma=0.62 → σ<2 → NO_NOISE (PSNR 模式)",
+      "global": "variance_ratio=0.972, mean_shift=-0.4 → NO_GLOBAL; clipped_fraction=0.435 由狮子图大面积纯黑背景造成, 非真实 clipping 退化"
+    },
+    "mode": "PSNR (sigma=0.62)",
+    "suspected": [
+      "blur_gaussian sev~4 (gm_ratio=0.495 → sev4 档)"
+    ],
+    "ruled_out": [
+      "compression_jpeg (block_boundary≤1.0, unique_G 无损)",
+      "noise (σ=0.62)",
+      "global contrast/brightness/gamma (variance_ratio≈1, mean_shift≈0)"
+    ],
+    "qwen_gate": {
+      "available": false,
+      "note": "Qwen/API 不可用; 且 sigma=0.62 不在 2<σ<10 边界区, 门控未触发"
+    }
+  },
+  "noise_6step_check": {
+    "source": "peeled_noise_check --pipeline blur_motion:1 (pair0, 剥离后残差)",
+    "extreme_pct": 85.79,
+    "vm_slope": 10.055,
+    "var_slope": -0.003,
+    "spatial_corr": 0.7356,
+    "rgb_ratio": 1.0121,
+    "cross_ch_corr": 0.8311,
+    "residual_std": 0.8,
+    "noise_prior_sigma": 0.99,
+    "diagnosis": "NO_NOISE。σ=0.99<2; 剥离 motion:1 后残差 std 仅 0.8 (近量化噪声级)。extreme_pct/vm_slope 为极小残差下的退化统计假阳性 (SKILL 已知: extreme_pct>50% + sigma<5 应忽略 IMPULSE)。5 对图像 noise_prior sigma=0.4-1.1, 全部 <2。"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "gm_ratio=0.495 (远低于0.62纯退化阈值), spectral_slope_ratio=1.055, sigma=0.62 无噪声 → 主假设 gaussian blur; gm_ratio 0.35-0.50 档对应 sev4"
+      },
+      "test_result": {
+        "psnr_rgb": 29.74,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5",
+        "thinking": "sev4 得 29.74dB (30-40 档, severity 需扫描); 按强制 severity 扫描规则先试 est+1=5, 若目标更模糊(hf_lf 更高)则 sev5 改善"
+      },
+      "test_result": {
+        "psnr_rgb": 29.14,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "sev5 略降(29.14<29.74) → 目标未必更模糊; 按 severity 扫描规则试 est-1=3, 检验 sev4 是否为峰值"
+      },
+      "test_result": {
+        "psnr_rgb": 30.47,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "sev3 更好(30.47>29.74) → 继续向低扫 est-2=2, 确认 gaussian severity 峰值位置"
+      },
+      "test_result": {
+        "psnr_rgb": 31.33,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:3",
+        "thinking": "gaussian severity 扫描(2-5)仅在 29.1-31.3dB 平缓变化, 家族可能错误; SKILL 已知 gaussian↔lens MTF 不可区分(~15% 混淆), 改测 lens (radius=4)"
+      },
+      "test_result": {
+        "psnr_rgb": 30.73,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "gaussian/lens 均停在 30-31dB 平台; gm_ratio=0.495 也可能是 motion (SKILL 指出 residual_anisotropy>1.7 为 motion, 但工具因提前 return 未计算); 测试 motion radius=10 (随机角度一次抽样)"
+      },
+      "test_result": {
+        "psnr_rgb": 36.81,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "blur_motion:3",
+        "thinking": "motion:2 得 36.81dB (CI 9/10, hf_lf 3%, zero_crossing 2%) 家族确认; 按 severity 扫描测 est+1=3 (radius=15)"
+      },
+      "test_result": {
+        "psnr_rgb": 28.42,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "motion:3 降 (28.42, 角度随机有混淆); 测 est-1=1 (radius=5) 完成 ±1 扫描"
+      },
+      "test_result": {
+        "psnr_rgb": 29.58,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "full_analysis 建议 sanity test JPEG (MILD_COMPRESSION_POSSIBLE); block_boundary=0.994 表明大概率无 JPEG, 此测试关闭该分支"
+      },
+      "test_result": {
+        "psnr_rgb": 28.01,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support pair1 复核: full_analysis p1 gm=0.520 slope=1.032 与 pair0 (0.495/1.055) 和 motion1 仿真指纹一致; 验证 blur_motion:1"
+      },
+      "test_result": {
+        "psnr_rgb": 29.22,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support pair2 复核: full_analysis p2 gm=0.505 slope=1.052 与 motion1 指纹一致"
+      },
+      "test_result": {
+        "psnr_rgb": 20.67,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support pair3 复核: full_analysis p3 gm=0.641 slope=1.031 同 pattern (轻度 motion blur)"
+      },
+      "test_result": {
+        "psnr_rgb": 39.6,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support pair4 复核: full_analysis p4 gm=0.621 slope=1.063 同 pattern"
+      },
+      "test_result": {
+        "psnr_rgb": 27.39,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "R1 screen: motion:2 五对均值仲裁。R0 pair0 单次抽样 36.81dB 但仿真指纹 (gm 0.391/slope 1.125) 过模糊; 角度随机是唯一不可控变量, 需新抽样确认 36.81 是否角度幸运"
+      },
+      "test_result": {
+        "psnr_rgb": 27.47,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 screen: gaussian:1 是 R0 唯一未扫的 gaussian severity (R0 扫了 2-5, 峰值 31.33/CI5-6)。gm_ratio=0.495 属强模糊, gaussian:1 (sigma=1) 是最轻档, 用于封闭 gaussian 家族严重度边界; SKILL 工具亦推荐该候选"
+      },
+      "test_result": {
+        "psnr_rgb": 31.64,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "R1 support pair1: motion:2 五对均值仲裁 (角度随机, 每对独立抽样); 与 R0 motion:1 五对均值 29.29dB 比较"
+      },
+      "test_result": {
+        "psnr_rgb": 25.63,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "R1 support pair2: motion:2 五对均值仲裁 (角度随机, 每对独立抽样); 与 R0 motion:1 五对均值 29.29dB 比较"
+      },
+      "test_result": {
+        "psnr_rgb": 20.76,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "R1 support pair3: motion:2 五对均值仲裁 (角度随机, 每对独立抽样); 与 R0 motion:1 五对均值 29.29dB 比较"
+      },
+      "test_result": {
+        "psnr_rgb": 28.47,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "R1 support pair4: motion:2 五对均值仲裁 (角度随机, 每对独立抽样); 与 R0 motion:1 五对均值 29.29dB 比较"
+      },
+      "test_result": {
+        "psnr_rgb": 29.27,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 重基线 pair0: 角度随机抽样, 为 motion:2 (R1均值26.32) 提供同批次对照; 与 R0 motion:1 五对 29.29 比较均值稳定性"
+      },
+      "test_result": {
+        "psnr_rgb": 27.91,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 重基线 pair1: 角度随机抽样, 为 motion:2 (R1均值26.32) 提供同批次对照; 与 R0 motion:1 五对 29.29 比较均值稳定性"
+      },
+      "test_result": {
+        "psnr_rgb": 41.58,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 重基线 pair2: 角度随机抽样, 为 motion:2 (R1均值26.32) 提供同批次对照; 与 R0 motion:1 五对 29.29 比较均值稳定性"
+      },
+      "test_result": {
+        "psnr_rgb": 30.81,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 重基线 pair3: 角度随机抽样, 为 motion:2 (R1均值26.32) 提供同批次对照; 与 R0 motion:1 五对 29.29 比较均值稳定性"
+      },
+      "test_result": {
+        "psnr_rgb": 39.6,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 重基线 pair4: 角度随机抽样, 为 motion:2 (R1均值26.32) 提供同批次对照; 与 R0 motion:1 五对 29.29 比较均值稳定性"
+      },
+      "test_result": {
+        "psnr_rgb": 27.6,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 41.58,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 39.6,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 39.6,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 36.81,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 31.64,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 31.33,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 30.81,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "blur_lens:3",
+      "psnr_rgb": 30.73,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 30.47,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:4",
+      "psnr_rgb": 29.74,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 29.58,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 29.27,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 29.22,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "blur_gaussian:5",
+      "psnr_rgb": 29.14,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 28.47,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_motion:3",
+      "psnr_rgb": 28.42,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": 28.01,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 27.91,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 27.6,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 27.47,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 27.39,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 25.63,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 20.76,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 20.67,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    }
+  ],
+  "sim_fingerprint_comparison": {
+    "note": "将仿真图作为 run_full_analysis 的 target 复测信号, 与 pair0 指纹对比以仲裁 blur 子类型/severity",
+    "target_pair0": {
+      "gm_ratio": 0.4948,
+      "spectral_slope_ratio": 1.0549,
+      "variance_ratio": 0.9721,
+      "mean_shift": -0.4,
+      "noise_sigma": 0.62,
+      "dct_zero_ratio": 0.578,
+      "block_boundary": 0.9938,
+      "spatial_corr": 0.601
+    },
+    "sim_blur_motion_1": {
+      "gm_ratio": 0.4853,
+      "spectral_slope_ratio": 1.0388,
+      "variance_ratio": 0.9706,
+      "mean_shift": -0.4,
+      "noise_sigma": 0.62,
+      "dct_zero_ratio": 0.56,
+      "block_boundary": 0.9923,
+      "spatial_corr": 0.613,
+      "verdict_reproduced": "BLUR_UNLIKELY (与 target 相同的工具早退指纹)"
+    },
+    "sim_blur_motion_2": {
+      "gm_ratio": 0.3905,
+      "spectral_slope_ratio": 1.1251,
+      "variance_ratio": 0.9644,
+      "mean_shift": -0.5,
+      "noise_sigma": 0.62,
+      "dct_zero_ratio": 0.623,
+      "block_boundary": 0.9919,
+      "spatial_corr": 0.67,
+      "verdict_reproduced": "MOTION_BLUR (PCA=2.74)"
+    },
+    "conclusion": "motion:1 在 8 项信号上与 target 几乎逐项一致; motion:2 系统性过模糊 (gm 0.39 vs 0.49, slope 1.125 vs 1.055, dct0 0.623 vs 0.578)。⇒ severity=1"
+  },
+  "support_verification": {
+    "pipeline_tested": "blur_motion:1",
+    "note": "motion 角度为每次施加时随机抽样 (x_distortion blur_motion), PSNR 跨对波动由角度失配主导; CI 内容指标 (hf_lf, zero_crossing, block_boundary, unique_G) 全部高度一致",
+    "pairs": [
+      {
+        "pair": 0,
+        "psnr_rgb": 29.58,
+        "ci_pass": "8/10",
+        "hf_lf_ratio_diff_pct": 0.4
+      },
+      {
+        "pair": 1,
+        "psnr_rgb": 29.22,
+        "ci_pass": "9/10",
+        "hf_lf_ratio_diff_pct": 0.3
+      },
+      {
+        "pair": 2,
+        "psnr_rgb": 20.67,
+        "ci_pass": "9/10",
+        "hf_lf_ratio_diff_pct": 1.0,
+        "comment": "角度最差抽样"
+      },
+      {
+        "pair": 3,
+        "psnr_rgb": 39.6,
+        "ci_pass": "10/10",
+        "hf_lf_ratio_diff_pct": 3.0,
+        "comment": "角度接近对齐 → PSNR 39.6/CI 10/10, 强确认 severity=1"
+      },
+      {
+        "pair": 4,
+        "psnr_rgb": 27.39,
+        "ci_pass": "9/10",
+        "hf_lf_ratio_diff_pct": 1.0
+      }
+    ],
+    "full_analysis_signals": {
+      "p1": {
+        "block_boundary": 1.002,
+        "gm_ratio": 0.52,
+        "slope_ratio": 1.032,
+        "sigma": 1.1,
+        "variance_ratio": 0.936,
+        "mean_shift": -0.5
+      },
+      "p2": {
+        "block_boundary": 0.997,
+        "gm_ratio": 0.505,
+        "slope_ratio": 1.052,
+        "sigma": 0.4,
+        "variance_ratio": 0.888,
+        "mean_shift": -0.5
+      },
+      "p3": {
+        "block_boundary": 0.996,
+        "gm_ratio": 0.641,
+        "slope_ratio": 1.031,
+        "sigma": 0.7,
+        "variance_ratio": 0.972,
+        "mean_shift": -0.5
+      },
+      "p4": {
+        "block_boundary": 1.016,
+        "gm_ratio": 0.621,
+        "slope_ratio": 1.063,
+        "sigma": 0.4,
+        "variance_ratio": 0.975,
+        "mean_shift": -0.5
+      }
+    },
+    "conclusion": "5/5 对呈现同一指纹: 轻度 blur (gm 0.49-0.64, slope 1.03-1.06), 无 JPEG (bb≈1.0), 无噪声 (σ<2), 无 global (var≈0.97, mean≈-0.5)。与 blur_motion:1 一致。"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_motion",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "单步轻量运动模糊 (x_distortion blur_motion sev1, radius=5/sigma=3)。证据链: (1) 家族: gaussian/lens 确定性族 PSNR 平台仅 29-31dB 且 hf_lf 偏差 22-26% → 非 gaussian/lens; motion:2 得 36.81dB/CI 9/10 (hf_lf 3%, zero_crossing 2%) → motion 家族确认。(2) severity: pair0 信号指纹与 motion:1 仿真 8 项几乎逐项一致 (gm 0.495/0.485, slope_ratio 1.055/1.039, var 0.972/0.971, mean -0.4/-0.4, sigma 0.62/0.62, dct0 0.578/0.560, bb 0.994/0.992), 而 motion:2 仿真系统性过模糊; pair0 剥离 motion:1 后残差 std 仅 0.8。(3) support 5 对: CI 8-10/10, hf_lf 偏差 ≤3%, pair3 角度对齐时 39.60dB/10/10。(4) 无 JPEG/无噪声/无 global 已在 5 对确认。(5) 判定 UNCERTAIN 而非 LIKELY: blur_motion 角度为随机 seed, 像素级 PSNR 无法稳定 >40dB (与 glass/jitter 同理), 且 single-draw 的 36.81dB(motion:2) 显示 PSNR 受角度抽样混淆; 综合信号指纹仲裁为 severity=1。",
+    "alternatives": [
+      {
+        "pipeline": "blur_motion:2",
+        "psnr": 36.81,
+        "ci_pass": "9/10",
+        "function_family": "blur/motion",
+        "note": "同函数 sev2 档; pair0 随机角度幸运对齐时 PSNR 更高, 但仿真信号指纹系统性偏模糊 (gm 0.391, slope 1.125), 故仅作 severity 备选"
+      },
+      {
+        "pipeline": "blur_gaussian:2",
+        "psnr": 31.33,
+        "ci_pass": "5/10",
+        "function_family": "blur/gaussian",
+        "note": "跨族备份; 确定性 gaussian 无法达到 >40dB 且 hf_lf 偏差大, 低置信"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN, R0 support PSNR 33.65dB; R0 severity=1 依赖单次仿真指纹, motion:2 单次 pair0 PSNR 更高 (36.81 vs 29.58) 未被多抽样仲裁",
+    "signal_reanalysis": [
+      {
+        "item": "step3 blur BLUR_UNLIKELY 早退",
+        "values": "gm_ratio=0.4948, spectral_slope_ratio=1.0549 (阈值1.08), sigma=0.62",
+        "reinterpretation": "step2 输出 GAUSSIAN_YCrCb(low) → has_noise=True → 模糊判定切换为 slope 分支, 差 0.025 未过阈提前 return (anisotropy/PCA/glass 未计算)。按 SKILL sigma<2=NO_NOISE 应走 gm<0.62 分支 → 模糊确认; 该 verdict 是噪声假阳性的连锁产物, 不构成反对模糊的证据"
+      },
+      {
+        "item": "step2 GAUSSIAN_YCrCb (sigma=0.62)",
+        "values": "spatial_corr=0.601, cross_ch_corr=0.892, 5对 sigma=0.37-1.11, 剥离 motion:1 残差 std=0.8",
+        "reinterpretation": "blur 残差假阳性: 空间相关与跨通道相关由运动模糊边缘结构解释; sigma 全<2 → NO_NOISE, PSNR 模式有效"
+      },
+      {
+        "item": "gamma_suspect (residual_intensity_corr=0.575)",
+        "values": "pair0 ric=0.575 但 pair1-4 ric=0.024/-0.100/0.011/-0.122",
+        "reinterpretation": "无跨对一致性; pair0 狮子图大面积纯黑背景 (clipped_fraction=0.435) content 假象 → 排除 gamma/global"
+      },
+      {
+        "item": "global (variance_ratio / mean_shift)",
+        "values": "var=0.888-0.975, mean_shift=-0.5 恒定, contrast_spread=0.950-0.995",
+        "reinterpretation": "var 下降与 motion:1 仿真 0.971 一致 (blur 自身方差衰减), mean 恒定 → 无 contrast/brightness/saturation"
+      },
+      {
+        "item": "compression",
+        "values": "block_boundary=0.994-1.016, unique_G=244-254",
+        "reinterpretation": "0%FP 信号未触发 → 无 JPEG/quantization"
+      },
+      {
+        "item": "severity 1 vs 2 单抽样混淆",
+        "values": "motion:1 R0 5对=29.58/29.22/20.67/39.60/27.39; motion:2 R0 only pair0=36.81; x_distortion blur_motion angle=uniform(-90,90) 每次施加独立随机",
+        "reinterpretation": "PSNR 方差由随机角度主导, R0 的 motion:2 36.81 是 lucky draw; 必须用同批多抽样均值仲裁"
+      }
+    ],
+    "candidate_ranking_R1": [
+      {
+        "rank": 1,
+        "pipeline": "blur_motion:1",
+        "fresh_5pair_psnr": {
+          "pair0": 27.91,
+          "pair1": 41.58,
+          "pair2": 30.81,
+          "pair3": 39.6,
+          "pair4": 27.6
+        },
+        "fresh_mean": 33.5,
+        "combined_10draw_mean": 31.4,
+        "ci": "9-10/10 (5/5)",
+        "note": "pair1 41.58dB>40dB, sigma<2 → 确定性确认"
+      },
+      {
+        "rank": 2,
+        "pipeline": "blur_motion:2",
+        "fresh_5pair_psnr": {
+          "pair0": 27.47,
+          "pair1": 25.63,
+          "pair2": 20.76,
+          "pair3": 28.47,
+          "pair4": 29.27
+        },
+        "fresh_mean": 26.32,
+        "combined_6draw_mean": 28.07,
+        "ci": "6-9/10",
+        "note": "fresh 均值低 7.18dB; 仿真指纹 gm 0.391/slope 1.125 过模糊 (target 0.495/1.055)"
+      },
+      {
+        "rank": 3,
+        "pipeline": "blur_gaussian:1",
+        "pair0_psnr": 31.64,
+        "ci": "6/10",
+        "hf_lf_pct_err": 13.0,
+        "note": "封闭 gaussian 未测 sev1; 无方向性, CI 落后 motion 2 档, 低置信"
+      }
+    ],
+    "support_validation_R1": {
+      "protocol": "5 对 support 独立抽样 (角度随机); fresh 同批对照: motion:1 5 次 vs motion:2 5 次",
+      "summary": "motion:1 fresh 5对 PSNR 27.91/41.58/30.81/39.60/27.60 (均值 33.50, CI 9-10/10) 全面优于 motion:2 fresh 27.47/25.63/20.76/28.47/29.27 (均值 26.32, CI 6-9/10); 合并 R0 抽样 motion:1 (10 draws) 31.40 vs motion:2 (6 draws) 28.07, 领先 3.33dB",
+      "above_40db": "motion:1 pair1 41.58dB (>40dB, sigma=0.62<2 → PSNR 确定性确认)",
+      "change_criterion": "无候选相对 R0 pipeline 达 +2dB (最佳 motion:1 同管线 fresh 均值波动属抽样方差, 非变更依据) → NO_CHANGE"
+    },
+    "final_decision_R1": {
+      "pipeline": [
+        {
+          "function": "blur_motion",
+          "severity": 1,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "reasoning": "信号重释确认唯一不确定量为随机角度; 多抽样均值仲裁 severity=1 (motion:1 领先 motion:2 3.3-7.2dB); 无其他退化 (JPEG/噪声/global 均排除); 维持 R0 pipeline"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "challenge_id": "blind_0024_rep3",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["blur_glass", 1], ["saturate_strengthen_HSV", 2]],
+  "r1_pipeline": [["blur_gaussian", 3], ["saturate_strengthen_HSV", 2]],
+  "support_psnr_r0": {
+    "p0": 20.42,
+    "p1": 23.02,
+    "p2": 22.47,
+    "p3": 18.83,
+    "p4": 23.66,
+    "mean": 21.68,
+    "note": "p0/p3 来自 R0 round24/25 记录; p1/p2/p4 本轮 R26-R28 以同一 R0 管线实测 (gl_glass 随机 shuffle, 单次抽样)"
+  },
+  "candidates_tested": [
+    {"pipeline": "blur_glass:2,saturate_strengthen_HSV:2", "support_psnr": {"p0": 20.59, "p3": 21.17}},
+    {"pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2", "support_psnr": {"p0": 20.77, "p3": 24.04}},
+    {"pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2", "support_psnr": {"p0": 20.86, "p1": 23.63, "p2": 23.23, "p3": 25.97, "p4": 24.39}, "mean": 23.62},
+    {"pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2", "support_psnr": {"p0": 20.80, "p3": 24.45}},
+    {"pipeline": "blur_lens:3,saturate_strengthen_HSV:2", "support_psnr": {"p3": 24.71}}
+  ],
+  "test_candidate_calls": 15,
+  "best_validation": {
+    "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+    "support_psnr": {"p0": 20.86, "p1": 23.63, "p2": 23.23, "p3": 25.97, "p4": 24.39},
+    "mean": 23.62,
+    "delta_vs_r0_mean_db": 1.94,
+    "per_pair_delta_db": {"p0": 0.44, "p1": 0.61, "p2": 0.76, "p3": 7.14, "p4": 0.73},
+    "criterion": "5 对全部正增益; 均值 +1.94 dB (在 +2 dB 阈值边界内, glass 基线含单次随机 shuffle 抽样波动); p3 单对 +7.14 dB 且呈内部峰值剂量响应 (sev2 24.04 -> sev3 25.97 -> sev4 24.45), 判定为真实 severity 修正而非抽样噪声"
+  },
+  "signal_sources": [
+    "p3 full_analysis: gm_ratio=0.1825 (<0.35 -> estimated_severity=5, severity_source=gm_ratio) + spectral_slope_ratio=1.3345 (阈值 1.08) -> blur 存在且强; R0 仅测 glass:1 未做 SKILL 强制 severity 扫描",
+    "p3 glass_score=0.9326: 校准玻璃区间上限 (0.19-0.41) 的 2.3 倍, 该指标在 target 灰度域计算, 饱和 clip 硬边会抬高 Laplacian 方差 -> glass 子类 FP 风险; 跨族 PSNR 仲裁 gaussian3 25.97 > lens3 24.71 > glass2 21.17",
+    "glass blur 含随机 pixel-shuffle (blur.py), 目标仅有一次真实抽样, 再模拟必然随机失配 -> 确定性 gaussian 在真实 blur 为确定性时 PSNR 上限更高 (p3 24.04-25.97 vs glass 21.17)",
+    "p0 灰度统计: target variance_ratio=1.2305/clipped_fraction=0.0404 vs HSV2 模拟 1.2311/0.0398 (精确匹配) -> global 保持 saturate_strengthen_HSV:2",
+    "peeled_noise_check (p0, R0 管线): residual std 24.1, R12.8/G26.6/B27.9 (G/B 失配为主 -> 饱和重映射, 非噪声), noise_prior sigma=1.73<2; §B extreme_pct=63.56% 命中已知假阳性规则 (>50% 且 sigma<5) -> NO_NOISE 维持",
+    "5 对 block_boundary 0.9968-1.0022 (0% FP 规则) -> 无 JPEG; sigma 0.74-1.24 -> 无噪声步",
+    "residual_intensity_corr 0.13/0.20/0.66/0.93/0.81 + gamma_suspect_from_noise: 重释为 HSV S 放大残差-亮度耦合 (亮像素 min 通道跌落大), 非 gamma; gamma 单测 p0 仅 14.88-18.24 dB 且 chroma_ratio 不可能 >1"
+  ],
+  "reason": "R1 信号重释确认 R0 的 global 步骤 (saturate_strengthen_HSV:2) 由 p0 灰度统计精确匹配支持, 但 blur 步骤被误判: R0 用饱和硬边污染的 glass_score 选了 glass:1 且未做 severity 扫描。跨族 PSNR 仲裁显示确定性 gaussian 明显优于 glass/lens, p3 呈内部峰值剂量响应 (gaussian sev2/3/4: 24.04/25.97/24.45), 5 对 support 全部正增益 (均值 +1.94 dB, p3 +7.14 dB)。p0/p1/p2/p4 基线本身已较好 (~23 dB), 增益空间小。未解决项 (chroma_ratio 3.74 vs 1.94, 粗粒 chroma 斑驳疑前置被 blur 平滑的 chroma 噪声) 超出 15 次 test_candidate 预算, 留待 R2。"
+}

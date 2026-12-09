@@ -1,0 +1,1305 @@
+{
+  "challenge_id": "blind_0020_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "block_boundary=1.0023 (<1.05, no JPEG evidence); unique_G=108<200 but NOT attributable to compression: our own deterministic simulation without compression yields unique_G=152, proving the 'unique_G<200 => compression' rule breaks in this severe-blur/contrast regime; dct_zero_ratio=0.6989",
+      "blur": "gm_ratio=0.0989 (very strong); spectral_slope target=-1.4504 vs clean=-1.0447 (ratio 1.388); residual_anisotropy=1.9168 (>1.7 -> motion suspicion) but cepstral DT=gaussian (medium); glass_score=0.2447 (<0.25 borderline); PCA=1.372",
+      "noise": "noise_prior_sigma=2.47 (borderline); residual spatial_corr=0.8338 (blur-dominated, not noise); cross_ch=0.9588; residual_intensity_corr=-0.2363; gamma_suspect",
+      "global": "variance_ratio=0.2482, mean_shift=+16.5/255 = +0.0647, saturation_chroma_ratio=0.354, clipped_fraction=0.0073 (nonzero -> additive/brighten shift likely, gamma cannot create 255-clipping); both brightness+contrast flagged -> gamma suspect"
+    },
+    "mode": "SIGNAL (sigma=2.5 > 2, PSNR unreliable per SKILL)",
+    "visual": "pair0: strongly washed-out, desaturated, brightened, heavy blur; dirty-white marble statue scene",
+    "suspected": [
+      "blur (gaussian vs motion vs lens, sev4-5)",
+      "contrast_weaken",
+      "saturate_weaken",
+      "brightness brighten (gamma or shift)",
+      "possible noise gaussian (later disproven)"
+    ],
+    "ruled_out_hypothesis": [
+      "jpeg (block_boundary=1.002; pre-blur JPEG q25 test kept bb~1.009 and did not change unique_G)",
+      "impulse noise (impulse_zero_ratio 0.018; peeled extreme_pct FP per SKILL rule)"
+    ]
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "Qwen/API unavailable per instructions; sigma=2.47 in boundary zone (2<sigma<10) so gate would have triggered; §B/peeled analysis used instead"
+  },
+  "noise_6step_check": {
+    "context": "peeled_noise_check.py on target-pair0 vs simulated deterministic pipeline (brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2)",
+    "extreme_pct": 46.14,
+    "vm_slope": -0.0245,
+    "var_slope": -0.2262,
+    "spatial_corr": 0.9986,
+    "rgb_ratio": 1.0207,
+    "cross_ch_corr": 0.9738,
+    "residual_std": 13.8,
+    "ivc": 0.9861,
+    "noise_prior_sigma_on_target": 2.47,
+    "noise_prior_sigma_on_noise_free_simulation": 2.47,
+    "diagnosis": "NO independent noise. Evidence: (1) a simulation containing zero noise functions reproduces sigma=2.47 exactly, so the target's noise_prior value is an artifact of deterministic rounding/banding (8-bit chain); (2) peeled residual std=13.8 with spatial_corr=0.9986/ivc=0.9861 is fully structured (deterministic mismatch), not white noise; (3) §B extreme_pct=46.14% is a known FP when noise_prior sigma<5 (SKILL rule: ignore §B IMPULSE); (4) var_slope<0, vm_slope<0, rgb_ratio=1.02 exclude poisson/speckle/YCrCb. Noise step omitted from pipeline."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R1: 信号驱动组合——mean_shift=16.5+both brightness/contrast flagged+chroma_ratio=0.354; blur gm_ratio=0.099/slope_ratio=1.388 提示强 blur(gaussian DT) sev5; contrast_weaken_scale:2(c=0.6) 配 blur 方差损失后 variance_ratio~0.25; saturate_weaken_HSV:1(0.7) 配 contrast 后 chroma~0.35"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.320)",
+          "global:mean_shift (diff=0.0348)"
+        ],
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R1: 修正1——mean_shift 模拟(+0.0995)超目标(+0.0647), 换 gamma 0.8(brighten_gamma_RGB:1)使均值提升更小且保留 intensity-dependent 特征(residual_intensity_corr=-0.236); spectral_slope diff=0.320 说明 blur 强度/形状偏差, gaussian sev5->4 检验方向"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.096)",
+          "global:mean_shift (diff=0.0072)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R1: severity 扫描——sev5 slope diff=0.320, sev4 diff=0.096(改善), 继续向 sev3 扫描检验最优 blur 强度; 其余同 R2 (gamma0.8/contrast0.6/sat0.7)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.107)",
+          "blur:wiener_kernel (corr=0.843)",
+          "global:mean_shift (diff=0.0071)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R2: 跨子类型对比——SKILL 要求 gaussian↔lens 均需测试(MTF不可区分); gaussian:4 slope diff=0.096/wiener>0.85 为当前最佳, lens:4(disk r=6) 对比同 severity 检验是否更优"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0071)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R2: PARTIAL 后强制 severity 扫描——lens:4 已达 slope+wiener+vr 全匹配, 扫 lens:3(r=4) 检验下限"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.258)",
+          "blur:wiener_kernel (corr=0.769)",
+          "global:mean_shift (diff=0.0070)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R2: severity 扫描——lens:5(r=8) 检验上限"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.188)",
+          "blur:wiener_kernel (corr=0.815)",
+          "global:mean_shift (diff=0.0072)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_YCrCb:1",
+        "thinking": "R2: 修正 mean_shift——sat_HSV 会把 RGB 推向 max 通道从而抬高亮度(+~0.007); YCrCb 饱和度缩放仅动色度保留 Y 亮度, 预计消除 0.0072 偏差; chroma 目标 0.354=contrast0.6*lens chroma*YCrCb0.6 估算可及"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0119)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_YCrCb:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 8,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R3: brightness 变体扫描——gamma_RGB:1(0.8)+satHSV 超额 +0.0071, 纯 gamma_RGB 偏低(+0.0528); 测 gamma_HSV:1(V^0.7) 的均值贡献"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0180)"
+        ],
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 9,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "thinking": "R3: brightness 变体扫描——shfit_HSV:1(V+0.1) 与 shfit_RGB(+0.1, T1 已超额 +0.0348) 对比, 检验 V 通道平移是否更接近目标 +0.0647"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.090)",
+          "global:mean_shift (diff=0.0254)"
+        ],
+        "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R3: 顺序检验——contrast 与 saturation 同优先级可交换(GT 可能 sat 在前); satHSV 先抬高 RGB 再 contrast 缩放, 检验 mean_shift 0.0071 偏差是否来自顺序"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 11,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_stretch:4,saturate_weaken_HSV:1",
+        "thinking": "R3: contrast 变体——stretch(c=0.6, 非线性向 0.5 压缩) 可自然产生部分 mean_shift; 看是否同时匹配 variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0125)",
+          "global:variance_ratio (diff=9%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_stretch:4,saturate_weaken_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R3 复验 MATCH 候选并保存模拟图, 供 run_full_analysis 交叉验证 saturation_chroma_ratio/noise_prior 等 verify_signals 未覆盖的信号"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 13,
+      "target_pair": 1,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "support 复核 pair1: pair0 已 MATCH 的候选在独立 support 图像上验证泛化性"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1230)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 14,
+      "target_pair": 2,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "support 复核 pair2: pair0 已 MATCH 的候选在独立 support 图像上验证泛化性"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope"
+        ],
+        "mismatched_signals": [
+          "blur:wiener_kernel (corr=0.843)",
+          "global:mean_shift (diff=0.0086)",
+          "global:variance_ratio (diff=13%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "target_pair": 3,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "support 复核 pair3: pair0 已 MATCH 的候选在独立 support 图像上验证泛化性"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.095)",
+          "global:mean_shift (diff=0.0669)",
+          "global:variance_ratio (diff=13%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "target_pair": 4,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "support 复核 pair4: pair0 已 MATCH 的候选在独立 support 图像上验证泛化性"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:wiener_kernel (corr=0.821)",
+          "global:mean_shift (diff=0.0399)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "target_pair": 1,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_YCrCb:1,contrast_weaken_scale:2",
+        "thinking": "support p1 三角定位: gamma+HSV diff=0.1230; 若换 YCrCb(不改变亮度均值)后 diff 下降→satHSV 的亮度耦合是主因, 否→brightness 函数本身不符"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1559)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_YCrCb:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 18,
+      "target_pair": 1,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "support p1 三角定位: gamma+HSV diff=0.1230, 换 shfit_RGB(+0.1 恒定) 检验目标是否比 gamma 模拟更亮"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0826)"
+        ],
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 19,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+        "thinking": "R3: 全信号对照发现 sim0 saturation_chroma=0.275 vs target 0.354(过饱和削弱~29%), 试去掉 sat 步骤(对比:contrast0.6*lens chroma 预估~0.39); 检查 mean_shift 是否仍匹配"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0110)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 20,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,compression_jpeg:1,blur_lens:4,contrast_weaken_scale:2",
+        "thinking": "R3 掩盖推理: SKILL 强制 unique_G=108<200 表示 compression/quantization 存在(FP=0%), 但 bb=1.002 说明 JPEG 块被后置 blur 抹平; 目标 slope 更陡(-1.45 vs -1.37)+unique_G 更低(108 vs 152)+chroma 更低(0.354 vs 0.387) 三项异常一致指向 JPEG 在 blur 之前; 测 q25(sev1) 前置 JPEG"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "compression:block_boundary",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0108)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,compression_jpeg:1,blur_lens:4,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 21,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2",
+        "thinking": "R3: brightness 家族决策——目标 ric=-0.236 弱于 gamma 模拟(-0.28/-0.35), clipped=0.0073 非零而 gamma 无 clip, 支持 shift 型; shfit_HSV 保 S 且亮度增益内容相关(估计+0.071 vs 目标+0.065), 去 sat 后 chroma 估计0.387 vs 目标0.354; 保存模拟图做全信号对照"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.094)",
+          "global:mean_shift (diff=0.0199)"
+        ],
+        "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "target_pair": 0,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,quantization_median:1,blur_lens:4,contrast_weaken_scale:2",
+        "thinking": "R3 掩盖推理续: SKILL 0%-FP 规则 unique_G=108<200 → compression 或 quantization 必存在; JPEG(q25) 前置已排除(uG 153 不变, bb 1.009>target 1.002); 测 quantization_median:1(20级)在 blur 之前, 检验 uG/slope/chroma 三项异常是否同时解释"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0110)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,quantization_median:1,blur_lens:4,contrast_weaken_scale:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R1 baseline: R0 pipeline simulation PSNR on pair0, to quantify reference for +2dB CHANGE criterion (deterministic candidate list, sigma=2.47 proven artifact per R0 noise_6step_check)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.29,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+        "thinking": "R1-A: drop saturation. Signal sources: pair0 saturation_chroma_ratio target=0.354 vs R0 sim=0.2753 (over-desaturation) vs no-sat sim=0.3873; pair1 chroma=0.860 inconsistent with any S-scaling step surviving at c=0.6; saturation threshold only 0.354<0.85 detected while pair1 0.86 undetected -> not a consistent GT step"
+      },
+      "test_result": {
+        "psnr_rgb": 24.99,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-B: blur subtype cross-check. Signal sources: SKILL gaussian<->lens MTF indistinguishable; R0 pair0 verify slope lens4 0.078 vs gaussian4 0.096 (close); R0 blur DT=gaussian; test gaussian4 with no-sat to see if PSNR/unique_G (target108 vs lens-sim152) improve"
+      },
+      "test_result": {
+        "psnr_rgb": 25.41,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-C: brightness family cross-check. Signal sources: residual_intensity_corr=-0.234 (intensity-dependent -> gamma family); R0 gamma_RGB:1 mean diff 0.0072 vs gamma_HSV:1 0.0180 (RGB closer on pair0) but pair1 target ms +0.199 far above sim -> V-based gamma may scale better with bright/dark content; test gamma_HSV with best blur family"
+      },
+      "test_result": {
+        "psnr_rgb": 25.7,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-D: shift brightness cross-check. Signal sources: pair0 clipped_fraction=0.0073 (nonzero; gamma sims give 0 clip) suggests additive lift; R0 shift_HSV:1 mean diff 0.0254 / shift_RGB sev1 overshoot +0.0348; but support pair1 target ms +0.199 (sim gamma +0.076) may need additive; test shift_RGB:1 with gaussian4 no-sat"
+      },
+      "test_result": {
+        "psnr_rgb": 23.48,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1",
+        "thinking": "R1-diagnostic (5th new candidate): isolate zero-pixel population. All 4 candidates show constant target-sim impulse_pct_zero diff +0.727pp and impulse_pct_255 diff 0.000 -> target has ~0.73% exact-zero pixels that no blur/contrast pipeline produces; gamma preserves 0^0.8=0, so a blur-free gamma-only sim reveals whether zeros exist in clean (diff would drop to ~0) or are generated by a missing step"
+      },
+      "test_result": {
+        "psnr_rgb": 14.94,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R1 support baseline: R0 pipeline on support pair1 for 5-pair comparison (deterministic; PSNR mode per REFLECT_INSTRUCTIONS for non-noise candidates)"
+      },
+      "test_result": {
+        "psnr_rgb": 17.15,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R1 support baseline: R0 pipeline on support pair2 for 5-pair comparison (deterministic; PSNR mode per REFLECT_INSTRUCTIONS for non-noise candidates)"
+      },
+      "test_result": {
+        "psnr_rgb": 26.99,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R1 support baseline: R0 pipeline on support pair3 for 5-pair comparison (deterministic; PSNR mode per REFLECT_INSTRUCTIONS)"
+      },
+      "test_result": {
+        "psnr_rgb": 21.86,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "thinking": "R1 support baseline: R0 pipeline on support pair4 for 5-pair comparison (deterministic; PSNR mode per REFLECT_INSTRUCTIONS)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.15,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 33,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-C support verification pair1: best pair0 candidate (25.70dB vs R0 25.29dB). Signal sources: pair1 target mean_shift +0.199 far exceeds gamma_RGB sim +0.076 -> V-based gamma (0.7) lifts dark content more, and no-sat avoids over-desaturation; gaussian4 beat lens4 on pair0 PSNR"
+      },
+      "test_result": {
+        "psnr_rgb": 16.35,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 34,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-C support verification pair2: best pair0 candidate (25.70dB vs R0 25.29dB). Signal sources: pair1 target mean_shift +0.199 far exceeds gamma_RGB sim +0.076 -> V-based gamma (0.7) lifts dark content more, and no-sat avoids over-desaturation; gaussian4 beat lens4 on pair0 PSNR"
+      },
+      "test_result": {
+        "psnr_rgb": 27.34,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 35,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-C support verification pair3: best pair0 candidate (25.70dB vs R0 25.29dB); confirming function-family generalization across support pairs"
+      },
+      "test_result": {
+        "psnr_rgb": 24.82,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 36,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "thinking": "R1-C support verification pair4: best pair0 candidate (25.70dB vs R0 25.29dB); confirming function-family generalization across support pairs"
+      },
+      "test_result": {
+        "psnr_rgb": 20.76,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "full_signal_crosscheck_pair0": {
+    "note": "run_full_analysis.py on saved simulations vs target (pair0). Key extra signals beyond verify_signals: saturation_chroma_ratio, clipped_fraction, unique_G, noise_prior, ric",
+    "target": {
+      "block_boundary": 1.0023,
+      "unique_G": 108,
+      "dct_zero_ratio": 0.6989,
+      "noise_prior_sigma": 2.47,
+      "spatial_corr": 0.8338,
+      "cross_channel_corr": 0.9588,
+      "residual_intensity_corr": -0.2363,
+      "gm_ratio": 0.0989,
+      "spectral_slope": -1.4504,
+      "residual_anisotropy": 1.9168,
+      "mtf_roughness": 2.2817,
+      "glass_score": 0.2447,
+      "blur_pca": 1.372,
+      "variance_ratio": 0.2482,
+      "mean_shift": 16.5,
+      "saturation_chroma_ratio": 0.354,
+      "clipped_fraction": 0.0073
+    },
+    "sim_match_candidate_A": {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "block_boundary": 1.0025,
+      "unique_G": 152,
+      "dct_zero_ratio": 0.7001,
+      "noise_prior_sigma": 2.47,
+      "spatial_corr": 0.7882,
+      "cross_channel_corr": 0.9546,
+      "residual_intensity_corr": -0.349,
+      "gm_ratio": 0.1112,
+      "spectral_slope": -1.3754,
+      "residual_anisotropy": 1.7936,
+      "mtf_roughness": 1.6197,
+      "glass_score": 0.1476,
+      "blur_pca": 1.25,
+      "variance_ratio": 0.261,
+      "mean_shift": 15.5,
+      "saturation_chroma_ratio": 0.2753,
+      "clipped_fraction": 0.0,
+      "verdict_match": "verify_signals MATCH (4/4); mean_shift/vr/bb/sigma/slope all within thresholds"
+    },
+    "sim_no_saturation": {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+      "unique_G": 153,
+      "variance_ratio": 0.2608,
+      "mean_shift": 13.6,
+      "saturation_chroma_ratio": 0.3873,
+      "note": "chroma endpoint closer to target 0.354 than candidate A (0.2753), but mean_shift off by 0.011"
+    },
+    "sim_pre_blur_jpeg_q25": {
+      "pipeline": "brightness_brighten_gamma_RGB:1,compression_jpeg:1,blur_lens:4,contrast_weaken_scale:2",
+      "block_boundary": 1.0091,
+      "unique_G": 153,
+      "dct_zero_ratio": 0.7129,
+      "saturation_chroma_ratio": 0.3832,
+      "mean_shift": 13.7,
+      "note": "JPEG q25 pre-blur does NOT explain target unique_G=108 or steeper slope; bb rises to 1.009 vs target 1.0023 -> pre-blur JPEG rejected"
+    },
+    "sim_pre_blur_quantization_median1": {
+      "pipeline": "brightness_brighten_gamma_RGB:1,quantization_median:1,blur_lens:4,contrast_weaken_scale:2",
+      "unique_G": 134,
+      "dct_zero_ratio": 0.7103,
+      "saturation_chroma_ratio": 0.3833,
+      "mean_shift": 13.7,
+      "note": "partial unique_G reduction (152->134 vs target 108) but dct_zero moved away (0.7103 vs target 0.6989) and no other signal improved -> not included in primary"
+    }
+  },
+  "support_analysis": {
+    "note": "Supports do NOT share pair0's severity profile: full analysis of pair1 (full_analysis_p1.json) shows mean_shift=+50.7/255 (0.199), gm_ratio=0.3733 (mild blur), variance_ratio=0.357, noise sigma=0.37, chroma_ratio=0.86 (saturation not flagged), slope_ratio=1.13. This is far from pair0 (ms 16.5, gm 0.099, vr 0.248, chroma 0.354). Conclusion: per-pair severity (possibly per-pair parameter sampling) differs; fixed-severity support re-verification is expected to show global mismatches. Function types (brightness + blur + contrast) remain consistent across pairs; pair1's chroma_ratio 0.86 > contrast-only prediction (~0.54) is explained by chroma amplification of the nonlinear (gamma-like) brightening on a dark image, supporting the brightness gamma family.",
+    "pair0_final_pipeline_verification": {
+      "pair0": "MATCH (blur:spectral_slope, blur:wiener_kernel, global:mean_shift, global:variance_ratio; R12)",
+      "pair1": "PARTIAL 3/4 (mean_shift diff=0.1230; per-pair brightness severity higher)",
+      "pair2": "WEAK 1/4 (spectral_slope match; wiener=0.843; mean 0.0086; vr 13%)",
+      "pair3": "WEAK 1/4 (wiener match; slope 0.095; mean 0.0669; vr 13%)",
+      "pair4": "WEAK 2/4 (slope, vr match; wiener=0.821; mean 0.0399)"
+    }
+  },
+  "psnr_ranking": [
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 27.34,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 34
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "psnr_rgb": 26.99,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 30
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 25.7,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 25.41,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "psnr_rgb": 25.29,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+      "psnr_rgb": 24.99,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 24.82,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 35
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 23.48,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "psnr_rgb": 23.15,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 32
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "psnr_rgb": 21.86,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 20.76,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 36
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "psnr_rgb": 17.15,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2",
+      "psnr_rgb": 16.35,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 33
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1",
+      "psnr_rgb": 14.94,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "MATCH",
+      "matched": 4,
+      "mismatched": 0,
+      "round": 12,
+      "note": "PSNR unavailable (SIGNAL mode; SKILL forbids PSNR at sigma>=2)"
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "MATCH",
+      "matched": 4,
+      "mismatched": 0,
+      "round": 10,
+      "note": "first MATCH"
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 4
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_YCrCb:1",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 7
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 8
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 19
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,compression_jpeg:1,blur_lens:4,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 4,
+      "mismatched": 1,
+      "round": 20
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,quantization_median:1,blur_lens:4,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 22
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 3,
+      "round": 3
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:3,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 3,
+      "round": 5
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:5,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 3,
+      "round": 6
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 9
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_stretch:4,saturate_weaken_HSV:1",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 11
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_HSV:1,blur_lens:4,contrast_weaken_scale:2",
+      "target_pair": 0,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 21
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 1,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 13
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_YCrCb:1,contrast_weaken_scale:2",
+      "target_pair": 1,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 17
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 1,
+      "signal_verdict": "PARTIAL",
+      "matched": 3,
+      "mismatched": 1,
+      "round": 18
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 2,
+      "signal_verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 3,
+      "round": 14
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 3,
+      "signal_verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 3,
+      "round": 15
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+      "target_pair": 4,
+      "signal_verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 16
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "brightness_brighten_gamma_RGB",
+        "severity": 1,
+        "verdict": "UNCERTAIN",
+        "evidence": "mean_shift 15.5 vs target 16.5 (within 0.004 on 0-1 scale); gamma family supported by pair1 chroma amplification (0.86 > contrast-only ~0.54) and per-pair severity variation; alternatives shift_RGB (mean +0.0348 overshoot), shift_HSV (mean 0.0254 / slope 0.090 off), gamma_HSV (mean 0.0180 off)"
+      },
+      {
+        "function": "blur_lens",
+        "severity": 4,
+        "verdict": "UNCERTAIN",
+        "evidence": "spectral_slope diff=0.078 (<0.08) + wiener kernel corr>0.85 on pair0; lens:3 (slope 0.258, corr 0.769) and lens:5 (slope 0.188, corr 0.815) clearly worse; gaussian:4 slope diff 0.096 = alternative (SKILL: gaussian<->lens MTF indistinguishable); target slope -1.4504/gm 0.0989 slightly steeper than sim (-1.3754/0.1112) -> true blur slightly stronger than lens:4"
+      },
+      {
+        "function": "saturate_weaken_HSV",
+        "severity": 1,
+        "verdict": "UNCERTAIN",
+        "evidence": "full-signal crosscheck: sim chroma 0.2753 vs target 0.354 -> this step overshoots desaturation; no-sat variant gives 0.3873 (closer); kept as primary because candidate with this step is the only 4/4 MATCH on pair0 and run_full_analysis strongly flagged saturation weaken; severity 1 is the minimum available; no-sat pipeline saved as top alternative"
+      },
+      {
+        "function": "contrast_weaken_scale",
+        "severity": 2,
+        "verdict": "UNCERTAIN",
+        "evidence": "variance_ratio 0.2608 vs target 0.2482 (5% < 8%); contrast_weaken_stretch:4 fails (mean 0.0125, vr 9% off); order contrast-before-saturation fails mean_shift (0.0071)"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "SIGNAL (sigma=2.47 is a deterministic-pipeline artifact, not real noise; PSNR per SKILL nonetheless not used for decisions because measured sigma>=2)",
+    "rationale": "Pair0 best fit (verify_signals MATCH 4/4 twice: R10/R12) is brightness_brighten_gamma_RGB:1 -> blur_lens:4 -> saturate_weaken_HSV:1 -> contrast_weaken_scale:2. Full-signal cross-check confirms: block_boundary (1.0025 vs 1.0023), noise_prior sigma (2.47 vs 2.47, identical without any noise step), variance_ratio (0.261 vs 0.248), mean_shift (15.5 vs 16.5), spectral slope within 0.08 (0.078). Uncertainties: (a) target blur marginally stronger than lens:4 (gm 0.0989 vs 0.1112; slope -1.4504 vs -1.3754) - no exact available severity between lens 4/5; (b) chroma endpoint suggests saturation severity weaker than sev1 or absent (no-sat alternative); (c) brightness family shift-type gets support from target clipped_fraction=0.0073 and ric=-0.236 (gamma sims give 0.0 clip, -0.28..-0.35 ric) but shift variants fit mean/slope worse; (d) unique_G 108 vs sim 152-153 unexplained - pre-blur JPEG q25 (bb rises to 1.009, uG unchanged) and quantization_median:1 (uG 134, dctz 0.7103 vs 0.6989 worse) rejected; our own compression-free simulation already yields uG<200 so the 'uG<200=>compression' rule is invalid in this regime. Supports have different per-pair severities (pair1: mean_shift +0.199, gm 0.373), so fixed-severity support mismatches are expected; function types remain consistent.",
+    "alternatives": [
+      {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2",
+        "function_family": "no-saturation",
+        "signal_note": "chroma endpoint 0.3873 vs target 0.354 much closer than 0.2753; p0 PARTIAL (mean_shift diff 0.0110)",
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "function_family": "gaussian blur",
+        "signal_note": "slope diff 0.096 (vs 0.078 lens) but wiener kernel matched; MTF indistinguishable per SKILL",
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2",
+        "function_family": "gamma HSV brightness",
+        "signal_note": "mean_shift diff 0.0180, other 3 signals matched",
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "pipeline": "brightness_brighten_gamma_RGB:1,quantization_median:1,blur_lens:4,contrast_weaken_scale:2",
+        "function_family": "quantization",
+        "signal_note": "uG 152->134 (target 108) but dctz moves away (0.7103 vs 0.6989); weak evidence",
+        "verdict": "POOR"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN, R0 support PSNR 15.89 dB",
+    "mode": "PSNR for pure deterministic candidates (REFLECT_INSTRUCTIONS); sigma=2.47 is a deterministic-pipeline artifact (R0); R1 peeled check confirms fully structured residual (spatial_corr=0.9988), no independent noise",
+    "signal_reinterpretation": [
+      "variance_ratio: pair0 target 0.2482 vs R0 sim 0.2608 (5% < 8%) -> contrast_weaken_scale:2 confirmed; all R1 candidates ~0.26, no improvement",
+      "mean_shift: pair0 +16.5/255 (0.0647); R0 sim 15.5 (diff 0.004); shift_RGB:1 overshoots (+0.0995, p0 PSNR 23.48 worst); pair1 target +0.199 vs fixed-severity sim +0.076 and gamma_HSV makes pair1 worse (16.35 vs 17.15 dB) -> gamma_RGB:1 retained; pair1 gap attributed to per-pair severity/content, not brightness subtype",
+      "clipped_fraction 0.0073 resolved as dark-side zeros: target 0.728% pixels <=1 vs 0.146% in clean+gamma and ~0% in blur candidates; target-sim impulse_pct_zero diff constant +0.727pp on pair0 and 0.00-0.17pp on pairs1-4 -> GT-side zero population not reproducible by allowed functions (impulse/quantization/darken excluded by bb=1.0023, dctz 0.6989 vs sim 0.7001, SKILL extreme_pct FP rule); creates a ~25 dB PSNR ceiling on pair0, treated as GT-generation artifact",
+      "unique_G: target 108 vs blur-sim 140-153 (diff 37-45%); varies per pair; no allowed compression/quantization reduces uG without violating bb/dctz; uG<200 compression rule already invalid here (R0 compression-free sim uG<200); unexplained, not actionable",
+      "saturation_chroma_ratio: pair0 target 0.354 vs with-sat sim 0.2753 (overshoot) vs no-sat 0.3873; no-sat (candidate A) improves chroma but lowers p0 PSNR to 24.99 (-0.30) -> saturation retained at min severity 1",
+      "blur subtype: residual_anisotropy pair0 1.9168 (>1.7 motion rule) vs pair1 1.6409; cepstral DT=gaussian; wiener kernel corr >0.85 for both lens4 and gaussian4; gaussian4 vs lens4 p0 25.41 vs 24.99 (+0.42 dB within noise); blur_motion/blur_glass use np.random angle/pixel-shuffle -> PSNR-mode verification invalid; no change",
+      "noise: peeled_noise_check on gamma_HSV+gaussian4+contrast2 -> residual std 12.9, spatial_corr 0.9988, var_slope -0.15, vm_slope -0.018, extreme_pct 58.09% (SKILL FP rule: >50% + sigma<5 -> ignore IMPULSE), noise_prior 4.69 (blur-underestimate warning) -> no independent noise; no noise candidate tested",
+      "compression: block_boundary pair0 1.0023 / pair1 0.9984; dct_zero 0.6989 vs sim 0.7001; pre-blur JPEG q25 rejected in R0 (bb 1.009, uG unchanged)"
+    ],
+    "candidates": [
+      {
+        "id": "R0_baseline",
+        "pipeline": "gamma_RGB:1,lens:4,satHSV:1,contrast:2",
+        "pair0": 25.29,
+        "pair1": 17.15,
+        "pair2": 26.99,
+        "pair3": 21.86,
+        "pair4": 23.15,
+        "mean5": 22.89
+      },
+      {
+        "id": "A_no_sat_lens4",
+        "pipeline": "gamma_RGB:1,lens:4,contrast:2",
+        "pair0": 24.99
+      },
+      {
+        "id": "B_no_sat_gaussian4",
+        "pipeline": "gamma_RGB:1,gaussian:4,contrast:2",
+        "pair0": 25.41
+      },
+      {
+        "id": "C_gammaHSV_gaussian4",
+        "pipeline": "gamma_HSV:1,gaussian:4,contrast:2",
+        "pair0": 25.7,
+        "pair1": 16.35,
+        "pair2": 27.34,
+        "pair3": 24.82,
+        "pair4": 20.76,
+        "mean5": 22.99
+      },
+      {
+        "id": "D_shiftRGB_gaussian4",
+        "pipeline": "shift_RGB:1,gaussian:4,contrast:2",
+        "pair0": 23.48
+      },
+      {
+        "id": "diag_gamma_only",
+        "pipeline": "gamma_RGB:1",
+        "pair0": 14.94,
+        "note": "zero-population diagnostic: clean+gamma keeps 0.146% zeros vs target 0.728%"
+      }
+    ],
+    "support_verification": {
+      "r0_pipeline_5pairs_psnr": {
+        "pair0": 25.29,
+        "pair1": 17.15,
+        "pair2": 26.99,
+        "pair3": 21.86,
+        "pair4": 23.15,
+        "mean": 22.89
+      },
+      "candidate_C_5pairs_psnr": {
+        "pair0": 25.7,
+        "pair1": 16.35,
+        "pair2": 27.34,
+        "pair3": 24.82,
+        "pair4": 20.76,
+        "mean": 22.99
+      },
+      "delta_breakdown": "mean +0.11 dB (pair0 +0.41; pair1 -0.80; pair2 +0.35; pair3 +2.96; pair4 -2.39)",
+      "criteria": ">40 dB or >=+2 dB vs previous round; not met"
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {
+          "function": "brightness_brighten_gamma_RGB",
+          "severity": 1,
+          "verdict": "UNCERTAIN"
+        },
+        {
+          "function": "blur_lens",
+          "severity": 4,
+          "verdict": "UNCERTAIN"
+        },
+        {
+          "function": "saturate_weaken_HSV",
+          "severity": 1,
+          "verdict": "UNCERTAIN"
+        },
+        {
+          "function": "contrast_weaken_scale",
+          "severity": 2,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "reason": "Best new candidate C (gamma_HSV:1 -> gaussian4 -> contrast_weaken_scale:2) reaches 5-pair mean sim PSNR 22.99 vs R0 22.89 (delta +0.11 dB; pair0 +0.41). Below >40 dB and +2 dB CHANGE criteria. Dominant pair0 residual is a GT-side 0.58pp exact-zero population plus unique_G 108 vs ~150, not attributable to allowed functions under bb/dctz/noise constraints. R0 pipeline retained item-for-item."
+    }
+  }
+}

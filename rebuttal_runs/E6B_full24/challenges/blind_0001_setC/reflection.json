@@ -1,0 +1,896 @@
+{
+  "challenge_id": "blind_0001_setC",
+  "qwen_gate": {
+    "available": false
+  },
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED (low conf): block_boundary=1.0008, unique_G=16 vs clean 253 (ratio 0.063), dct_zero_ratio=0.0179 → QUANTIZATION_OR_JPEG2000, JPEG blocking signal absent",
+      "blur": "BLUR_UNLIKELY: gm_ratio=7.68 (noise-destroyed), spectral_slope_ratio=0.9856 (<1.08)",
+      "noise": "POISSON sigma=17.91 (noise_prior): impulse_zero_ratio=0.0406, spatial_corr=0.0075, cross_ch_corr=0.0099, intensity_var_corr=0.8946, intensity_scaled_var_corr=-0.5645",
+      "global": "NO_GLOBAL (low conf): mean_shift=-1.1/255, variance_ratio=1.4342, clipped_fraction=0.0877 (heavy_clipping), saturation flagged but saturation_from_noise=true"
+    },
+    "mode": "SIGNAL (sigma=17.91)"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "quantization_hist:2",
+        "thinking": "unique_G=16 与 clean=253 对比，精确等于 quantization_hist sev2 的 16 级输出；block_boundary=1.0008 排除 JPEG；sigma=17.9 可能是量化台阶被 wavelet 误判"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1345)",
+          "global:variance_ratio (diff=85%)"
+        ],
+        "pipeline": "quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,quantization_hist:2",
+        "thinking": "quantization_hist:2 单独时 mean_shift 差 0.13/variance 差85%: 噪声使16-bin CDF近似线性→输出均值≈原均值(target -1.1/255)。先加 Poisson(sev5, intensity_var_corr=0.89) 再量化, 输出仍恰为16级/通道"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1144)",
+          "global:variance_ratio (diff=114%)"
+        ],
+        "pipeline": "noise_poisson:5,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:5,quantization_hist:2",
+        "thinking": "target均值≈clean(-1.1/255)但quant(clean)均值偏高(sim ms≈+0.13): 需要 pre-quant 直方图在16 bin上接近均匀(E[F]≈0.5)。Gaussian RGB sev5 σ=64 最能把 index 分布铺平, dither 颗粒与 target 外观一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=82%)",
+          "global:mean_shift (diff=0.0630)",
+          "global:variance_ratio (diff=168%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:5,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "quantization_median:1",
+        "thinking": "检查 median 子类型: MEDIANCUT 保均值, 可能均值匹配更好; 验证是否也能产生低unique值"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=100%)"
+        ],
+        "pipeline": "quantization_median:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:5,quantization_hist:2",
+        "thinking": "chroma_ratio=2.2453 提示色度噪声; YCrCb sev5 chroma σ=0.25(R/B) 远大于 luma 0.09, 量化后通道去相关可解释 cross_ch_corr 低"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=110%)",
+          "global:mean_shift (diff=0.0334)",
+          "global:variance_ratio (diff=209%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:5,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,quantization_hist:2,brightness_darken_gamma_RGB:1",
+        "thinking": "poisson5+quant 的 ms=+28.1/vr=1.93/clip=0.0876; target=-1.1/1.4342/0.0877。clip 不变且均值需降~29: gamma_darken(γ=1.4) 不改变 0/255 端点(clip不变), 压缩亮部降均值/方差, 单调映射保持16级"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=26%)",
+          "global:mean_shift (diff=0.0327)",
+          "global:variance_ratio (diff=140%)"
+        ],
+        "pipeline": "noise_poisson:5,quantization_hist:2,brightness_darken_gamma_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,quantization_hist:2",
+        "thinking": "mean 需降~34: 暗移(-0.15*255=-38)在量化前改变直方图→E[C]下移; bin错位产生白色残差(σ~18)且保持16级; 无噪声假设"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0653)",
+          "global:variance_ratio (diff=206%)"
+        ],
+        "pipeline": "brightness_darken_shfit_RGB:2,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,quantization_hist:2",
+        "thinking": "E[C]需从0.62降至0.50: 对比增强把质量推向0/255两端→E[C]→0.5且vr↑至~1.4-1.6; 两端占满16 bin; 白色残差来自bin边界错位"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0610)",
+          "global:variance_ratio (diff=184%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,quantization_hist:2",
+        "thinking": "量化前模糊: 压窄直方图→均值迁移改变; 方差↓(~1.4); 边缘错位残差; 仍16级"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.228)",
+          "blur:wiener_kernel (corr=0.688)",
+          "global:mean_shift (diff=0.1397)",
+          "global:variance_ratio (diff=83%)"
+        ],
+        "pipeline": "blur_gaussian:3,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4,quantization_hist:2",
+        "thinking": "sigma target 17.9 < poisson5 sim 20.4; poisson4(c=25) 应约17-18; 检查 clip/chroma/sigma 是否更接近"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1212)",
+          "global:variance_ratio (diff=87%)"
+        ],
+        "pipeline": "noise_poisson:4,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,brightness_darken_gamma_RGB:1,quantization_hist:2",
+        "thinking": "gamma 在量化前: 压暗使 p0↑且 cdf 随之计算→E[C]可降至0.5(均值保持); 亮部只来自噪声饱和的255(bin15不空→16级); 方差随压暗下降"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=34%)",
+          "global:mean_shift (diff=0.0516)",
+          "global:variance_ratio (diff=135%)"
+        ],
+        "pipeline": "noise_poisson:5,brightness_darken_gamma_RGB:1,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:1,quantization_hist:2",
+        "thinking": "S型拉伸(img^c/(img^c+mean^c))推向两端→E[CDF]≈0.5(均值保持)、vr↑~1.4、clip≈0.09; bin错位→白色残差σ~18; 单调映射保持16级"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1074)",
+          "global:variance_ratio (diff=156%)"
+        ],
+        "pipeline": "contrast_strengthen_stretch:1,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:5",
+        "thinking": "排他性检查: q=5 的极端JPEG能否产生16级/相应均值方差; block_boundary 预期>1.1"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=432%)"
+        ],
+        "pipeline": "compression_jpeg:5",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,quantization_hist:2,brightness_darken_gamma_HSV:1",
+        "thinking": "V通道gamma(1.5)在量化后: 0/255端点不变(clip保持0.0877), 亮部压缩降均值~32→ms≈-4, HSV-S不随V变→chroma 2.58→~2.2(近target 2.245), 16级不变"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0546)",
+          "global:variance_ratio (diff=114%)"
+        ],
+        "pipeline": "noise_poisson:5,quantization_hist:2,brightness_darken_gamma_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "quantization_hist:2,noise_poisson:5,quantization_hist:2",
+        "thinking": "梳状直方图假说: quant1 输出16个准均匀间隔尖峰, 噪声展平→ quant2 的16-bin直方图近均匀, E[C]≈0.5(均值≈clean), vr≈1.4-1.5, 残差白色σ~18, 仍16级; pair1黑区保持暗"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1126)",
+          "global:variance_ratio (diff=145%)"
+        ],
+        "pipeline": "quantization_hist:2,noise_poisson:5,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:1,noise_poisson:4,quantization_hist:2",
+        "thinking": "亮度(priority0)先gamma压暗再噪声展平再量化: 压暗降低E[C], 噪声重新铺满16 bin(unique=16), 均值≈clean(抵消), 残差白色σ~18; 符合物理序 brightness(0)→noise(0)→quant(2)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0934)",
+          "global:variance_ratio (diff=110%)"
+        ],
+        "pipeline": "brightness_darken_gamma_RGB:1,noise_poisson:4,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "noise_speckle:4,quantization_hist:2",
+        "thinking": "speckle 乘性零均值(均值保持潜力), σ∝亮度(解释pair1低sigma), 未测过的主要噪声族; 检查 ms/vr/chroma/clip/sigma"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1236)",
+          "global:variance_ratio (diff=73%)"
+        ],
+        "pipeline": "noise_speckle:4,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4,quantization_hist:2,brightness_darken_shfit_RGB:1",
+        "thinking": "clip-vr 跨pair反相关提示内容相关压暗: 量化后线性暗移(-25.5)使各级整体下移, 低端clip与vr同步下降; 检查 unique 是否保持16及 ms/vr"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0221)",
+          "global:variance_ratio (diff=74%)"
+        ],
+        "pipeline": "noise_poisson:4,quantization_hist:2,brightness_darken_shfit_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 101,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1信号重释: noise_poisson c=15 输出=k*(255/15)=k*17, k=0..15 → 恰好16级/通道, 与target unique_per_channel=[16,16,16]精确一致, 无需quantization_hist:2; R0的+28~34 mean_shift来自quant_hist的直方图均衡化(结构性推向127.5), target ms=-1.1 与Poisson无偏(E[k]=15I)一致; clip pair0=8.77%/pair1=55.15% 与Poisson舍入到0/255一致; 故剥离quant步骤"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 102,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 support pair1(夜景): 剥离quant后单poisson5; target pair1 unique=[16,16,16], clip=0.5515(暗部55%<8.5→k=0→0), sigma=1.6(暗区poisson弱) 与poisson5粒度模型一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 103,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 support pair2: poisson5 粒度模型(16级=k*17) 跨图验证, 检查sigma/残差白化是否与target一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 104,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 support pair3: poisson5 粒度模型跨图验证; R0此对仅1/4 且sigma差20%边界, 剥离quant后检查sigma是否恢复"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 105,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 support pair4: poisson5 粒度模型跨图验证; R0此对2/4, 剥离quant后检查sigma/残差"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 106,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity对照: c=25 → 输出=k*10.2 约26级/通道, 若target实为sev4则unique应为26而非16; 检查sigma/残差据此排除sev4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 201,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R2 信号重释: unique_per_channel=[16,16,16] 只能由 c=15 的 k*17 格点(poisson sev5)或 quant_hist:2 (c=16) 产生; R2 重跑 full_analysis 与 R1 逐字节一致(ms=-1.1/vr=1.434/sigma=17.91/bb=1.0008); quant_hist 全图直方图均衡化结构性推高均值并被 pair0 R0 模拟排除(ms=+33.2/vr=1.802), 且确定性量化不能给出 sigma=17.9; 本对为 incumbent 5 对 support 复验 #0"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 202,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R2 support 复验 #1 (夜景): R1 记录该对 clip=0.5515 由 poisson 舍入 k=0→0 解释(暗部55%); 本次重验信号一致性, 不依据 PSNR (sigma>=2)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 203,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R2 support 复验 #2: 复核 poisson5 粒度模型跨图一致性(不依据 PSNR)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 204,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R2 support 复验 #3: R1 记录该对 sigma 曾为 diff 20% 边界(R0 quant 剥离时); 复核 poisson5 单体贴合后 sigma 是否稳定 MATCH"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 205,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R2 support 复验 #4: 最后一对跨图验证, 汇总 5/5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "mode": "signal",
+      "verdict": "WEAK(2/4 pair0)",
+      "fingerprint": "pair0: sigma=20.4(clip 0.0876/chroma 2.58/dct 0.0157/16级); supports: pair2 2/4, pair4 2/4, pair3 1/4, pair1 0/4",
+      "note": "PSNR 不可用(sigma>2), 以信号排名代替"
+    },
+    {
+      "pipeline": "noise_poisson:4,quantization_hist:2",
+      "mode": "signal",
+      "verdict": "WEAK(2/4 pair0)",
+      "fingerprint": "pair0: ms=+29.8 vr=1.811 sigma=16.8 chroma=2.279 clip=0.0482 dct=0.0194 16级",
+      "note": "severity 备选"
+    },
+    {
+      "pipeline": "noise_speckle:4,quantization_hist:2",
+      "mode": "signal",
+      "verdict": "WEAK(2/4 pair0)",
+      "fingerprint": "pair0: ms=+30.4 vr=1.751 sigma=17.42 chroma=2.394 clip=0.0565 ivc=0.63 16级",
+      "note": "跨族备选(乘性, ivc/vr 最优)"
+    },
+    {
+      "pipeline": "quantization_hist:2",
+      "mode": "signal",
+      "verdict": "MISMATCH",
+      "fingerprint": "pair0: ms=+33.2 vr=1.802 chroma=1.487 clip=0.0233 sigma=1.4 16级",
+      "note": "量化骨架单独不成立"
+    },
+    {
+      "pipeline": "noise_poisson:4,quantization_hist:2,brightness_darken_shfit_RGB:1",
+      "mode": "signal",
+      "verdict": "WEAK",
+      "fingerprint": "ms=+4.5 chroma=2.259 clip=0.112 但 unique=15(电平合并) → 否"
+    },
+    {
+      "pipeline": "compression_jpeg:5",
+      "mode": "signal",
+      "verdict": "MISMATCH",
+      "fingerprint": "unique=256 bb=5.32 → JPEG 排除"
+    },
+    {
+      "pipeline": "blur_gaussian:3,quantization_hist:2",
+      "mode": "signal",
+      "verdict": "MISMATCH",
+      "fingerprint": "slope diff 0.228, wiener 0.688 → 无模糊"
+    },
+    {
+      "pipeline": "quantization_median:1",
+      "mode": "signal",
+      "verdict": "MISMATCH",
+      "fingerprint": "unique=20, vr=0.998 → median 子型排除"
+    }
+  ],
+  "noise_6step_check": {
+    "extreme_pct": 79.01,
+    "vm_slope": 0.4299,
+    "var_slope": 0.566,
+    "spatial_corr": 0.0075,
+    "rgb_ratio": 1.2503,
+    "cross_ch_corr": 0.0099,
+    "intensity_var_corr": 0.8946,
+    "intensity_scaled_var_corr": -0.5645,
+    "impulse_zero_ratio": 0.0406,
+    "peeled_values_note": "extreme_pct/vm_slope/var_slope/rgb_ratio 来自 peeled_noise_check(quantization_hist:2 剥离); extreme_pct=79% 与 spatial_corr=0.67(peeled 版) 是量化电平错位残差的已知假阳性(level-jump residual), 不作为 impulse/结构化噪声证据; spatial_corr=0.0075 与 cross_ch_corr=0.0099 来自 run_full_analysis 直接残差(白噪声)",
+    "diagnosis": "impulse 排除(zero_ratio=0.041 仅4%像素未变); 空间相关排除(spatial_corr=0.0075); YCrCb 排除(cross_ch=0.0099); 强度依赖方差 ivc=0.8946 + scaled=-0.5645 → POISSON 指纹(Skill 对全部5对均判 POISSON); 模拟中 poisson4/5、speckle4 均被复判为 POISSON, 但 poisson 的 sigma/clip/chroma 组合最优"
+  },
+  "support_verification": [
+    {
+      "pair": 0,
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "verify": "WEAK 2/4",
+      "matched": [
+        "noise:sigma",
+        "noise:clean_residual"
+      ],
+      "mismatch": [
+        "global:mean_shift",
+        "global:variance_ratio"
+      ]
+    },
+    {
+      "pair": 1,
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "verify": "MISMATCH 0/4",
+      "note": "夜景黑区中位σ=1.6, dither 模型偏重; mean diff 0.0998"
+    },
+    {
+      "pair": 2,
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "verify": "WEAK 2/4",
+      "matched": [
+        "noise:sigma",
+        "noise:clean_residual"
+      ]
+    },
+    {
+      "pair": 3,
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "verify": "WEAK 1/4",
+      "matched": [
+        "noise:clean_residual"
+      ],
+      "note": "sigma diff 20% 边界"
+    },
+    {
+      "pair": 4,
+      "pipeline": "noise_poisson:5,quantization_hist:2",
+      "verify": "WEAK 2/4",
+      "matched": [
+        "noise:sigma",
+        "noise:clean_residual"
+      ]
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_poisson",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "quantization_hist",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "全部5对 unique_per_channel=[16,16,16] 精确一致 → quantization_hist:2 是唯一可产生恰16级的函数(sev2,c=16), 确定性极高; 噪声存在(残差σ=17-19/白化/强度依赖方差 ivc=0.89), 类型指纹 POISSON, severity=5 由 Skill 标定(sigma>17→sev5)与 pair0 clip 0.0877≈0.0876 支持; 未解释项: mean_shift(+28.1 vs -1.1)与 variance_ratio(1.93 vs 1.43)系统性偏差, 提示可能另有均值/方差调节步骤(尝试 gamma/darken/contrast/stretch 均因破坏16级或统计更差被拒), 故 verdict=UNCERTAIN, 保留 severity/类型 两个 alternatives"
+  },
+  "tested_and_rejected": [
+    "blur_gaussian:3",
+    "compression_jpeg:5",
+    "quantization_median:1",
+    "contrast_strengthen_scale:1",
+    "contrast_strengthen_stretch:1",
+    "noise_gaussian_RGB:5",
+    "noise_gaussian_YCrCb:5",
+    "noise_poisson:5+brightness_darken_gamma_RGB:1(unique16但vr更差)",
+    "quant-noise-quant 三明治",
+    "gamma(HSV) 破坏16级",
+    "darken_shfit 后置破坏16级",
+    "R1: noise_poisson:5+quantization_hist:2 → 被 noise_poisson:5 单体替代 (quant 步骤为误归因, 引入 ms/vr 结构偏差)"
+  ],
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN, R0 support PSNR=28.13 dB; R0 未解释 mean_shift(+28~34) 与 variance_ratio(1.81~1.93) 系统偏差",
+    "signal_reinterpretation": [
+      {
+        "signal": "unique_per_channel=[16,16,16] (5对全部一致)",
+        "R0_interpretation": "quantization_hist:2 (c=16) 是唯一能产生恰16级的函数 → 设为确定性骨架",
+        "R1_reinterpretation": "noise_poisson sev5 的 c=15: 输出 np.random.poisson(I*15)/15 → uint8 值 = k*(255/15) = k*17, k=0..15, 天然恰 16 级/通道; 16 级是 Poisson 量化粒度, 不是独立量化步骤",
+        "verification": "poisson5 模拟 pair0 unique=[16,16,16] (精确一致); poisson4 模拟 (c=25) unique=[26,26,26] → 排除 sev4"
+      },
+      {
+        "signal": "mean_shift=-1.1 (pair0) / -0.8 (pair1); variance_ratio=1.4342 / 1.0832",
+        "R0_interpretation": "无法解释, 归咎于'另有均值/方差调节步骤'并以 UNCERTAIN 保留",
+        "R1_reinterpretation": "偏差来自 quantization_hist:2 自身: 其输出电平 = 归一化累积直方图值 (直方图均衡化), 结构性把均值推向 ~127.5、方差膨胀; 剥离该步后 poisson5 无偏 (E[k]=15I → E[out]=255I)",
+        "verification": "poisson5 单体模拟: pair0 ms=-1.1/vr=1.4344, pair1 ms=-0.8/vr=1.0836, 与 target 逐位吻合; R0 组合 (含 quant) ms=+28~34/vr=1.81~1.93"
+      },
+      {
+        "signal": "clipped_fraction=0.0877 (pair0) vs 0.5515 (pair1), heavy_clipping",
+        "R0_interpretation": "与 quant_hist 的 0/255 电平共存, 未单独用于判别",
+        "R1_reinterpretation": "Poisson 舍入饱和: k=0→0 (需 clean<8.5), k=15→255 (clean 高值+噪声上溢); 夜景 pair1 暗部 55% 像素 → k=0 → 0, 直接解释 55.15% clip; 跨图差异是内容依赖的必然结果",
+        "verification": "poisson5 模拟 clip: pair0 0.0879 (target 0.0877), pair1 0.5517 (target 0.5515)"
+      },
+      {
+        "signal": "intensity_var_corr=0.8946, intensity_scaled_var_corr=-0.5645",
+        "R0_interpretation": "POISSON 指纹 (保留, 正确)",
+        "R1_reinterpretation": "确认: 方差∝亮度=Poisson; scaled 负相关因高分饱和 (k≥15→255) 压缩亮端方差; 该信号已排除 gaussian/speckle/YCrCb",
+        "verification": "poisson5 模拟 ivc=0.8940, scaled=-0.5696; speckle4 模拟 ivc=0.63 (R0 记录)"
+      },
+      {
+        "signal": "block_boundary=1.0008, dct_zero_ratio=0.0179, spectral_slope_ratio=0.9856, gm_ratio=7.68 (noise-destroyed)",
+        "R0_interpretation": "COMPRESSION_DETECTED (medium) + BLUR_UNLIKELY, 均已测试排除",
+        "R1_reinterpretation": "bb≪1.05 且 dct=0.018≪0.20 → 无 JPEG; unique_G=16 被 step1 当作量化证据, 实际是噪声粒度; 单步退化, 无顺序问题",
+        "verification": "poisson5 模拟 bb=1.0004, dct=0.0180"
+      }
+    ],
+    "candidates_ranked": [
+      {
+        "rank": 1,
+        "pipeline": "noise_poisson:5",
+        "support_verify": "5/5 pairs MATCH 2/2 (pair0-4: noise:sigma + noise:clean_residual 全 match)",
+        "full_signal_check": "pair0: ms=-1.1/-1.1, vr=1.4344/1.4342, clip=0.0879/0.0877, chroma=2.2466/2.2453, spread=1.1188/1.1188, sigma=17.91/17.91, zero=0.0406/0.0406, ivc=0.8940/0.8946, scaled=-0.5696/-0.5645, unique 16/16/16; pair1: ms=-0.8/-0.8, vr=1.0836/1.0832, clip=0.5517/0.5515, chroma=1.4118/1.4111, spread=1.0525/1.0525, sigma=1.61/1.61",
+        "decision": "ACCEPT → CHANGE"
+      },
+      {
+        "rank": 2,
+        "pipeline": "noise_poisson:4",
+        "support_verify": "pair0 MATCH 2/2 (verify 两项不区分 sev)",
+        "full_signal_check": "unique=[26,26,26]≠16, sigma=14.08≠17.91, vr=1.2635≠1.4342, clip=0.0482≠0.0877 → 明确排除",
+        "decision": "REJECT"
+      },
+      {
+        "rank": 3,
+        "pipeline": "noise_poisson:5,quantization_hist:2 (R0)",
+        "support_verify": "pair0 WEAK 2/4, pair1 MISMATCH 0/4, pair2 WEAK 2/4, pair3 WEAK 1/4, pair4 WEAK 2/4",
+        "reason": "quant 步骤为误归因, 引入 ms/vr 固定偏差 → 被 rank1 替代 (步骤移除)",
+        "decision": "SUPERSEDED"
+      }
+    ],
+    "support_verification_summary": {
+      "pair0": "WEAK 2/4 → MATCH 2/2",
+      "pair1": "MISMATCH 0/4 → MATCH 2/2",
+      "pair2": "WEAK 2/4 → MATCH 2/2",
+      "pair3": "WEAK 1/4 → MATCH 2/2",
+      "pair4": "WEAK 2/4 → MATCH 2/2"
+    },
+    "test_candidate_calls": 6,
+    "final_decision": {
+      "pipeline": [
+        {
+          "function": "noise_poisson",
+          "severity": 5,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "16 级/通道 = noise_poisson:5 (c=15) 的 k*17 电平粒度; 剥离 quantization_hist:2 后单体模拟在 5 对 support 全 MATCH, 且 pair0/pair1 全部统计信号与 target 精确吻合; sev4 对照被 unique=26/sigma 14.08 排除。噪声步骤按 SKILL 规则永不 LIKELY, 故 UNCERTAIN。"
+    }
+  },
+  "reflection_R2": {
+    "trigger": "R1 相对 R0 support PSNR +2.76 dB (28.13→30.89, >2 dB), 按规则执行 R2; 目标: 检查是否有被忽略/误判/边界的新信号可进一步改善",
+    "signal_reinterpretation": [
+      {
+        "signal": "重跑 run_full_analysis (pair0) → full_analysis_R2.json 与 R1 逐字节一致: sigma=17.91, bb=1.0008, dct=0.0179, gm_ratio=7.6803, slope_ratio=0.9856, vr=1.4342, ms=-1.1, clip=0.0877",
+        "R1_interpretation": "poisson5 单体精确复现全部统计, 判 UNCERTAIN (噪声步骤永不 LIKELY)",
+        "R2_reinterpretation": "统计无漂移, R1 结论稳定; 逐项扫描未发现新的被忽略信号",
+        "verification": "diff full_analysis_R1.json full_analysis_R2.json → IDENTICAL"
+      },
+      {
+        "signal": "pair1 (夜景) dct_zero_ratio=0.4467 + block_boundary=1.0102 (R1 未显式核对的压缩伪影嫌疑); step4 伪阳性 'SATURATION_strengthen_sev5' (chroma 1.4111)",
+        "R1_interpretation": "未单独讨论 pair1 的高 dct; poisson5 模拟仅核对了 ms/vr/clip/chroma/spread/sigma",
+        "R2_reinterpretation": "用 poisson5 模拟 pair1 得 dct=0.4467 (与 target 精确一致), bb=1.010 (target 1.0102), chroma 1.412 (target 1.4111), 且模拟图同样触发 SATURATION 伪阳性 → 两项伪影随正确噪声模型复现, 属夜景内容+Poisson 饱和的固有伪影, 排除额外 JPEG/saturation 步骤",
+        "verification": "run_full_analysis on /tmp sim pair1: dct 0.4467 vs 0.4467, bb 1.010 vs 1.0102, gm 3.9057 vs 3.9076, slope -1.1048 vs -1.1050"
+      },
+      {
+        "signal": "unique_per_channel=[16,16,16] 的候选函数穷举 (R2 新增: median 族 cardinality 检查)",
+        "R1_interpretation": "poisson5 (c=15, k*17) 与 quant_hist:2 (c=16) 是仅有的两个 16 级候选",
+        "R2_reinterpretation": "quantization.py median 族 c=[20,15,10,6,3]: sev1→20 级(R0 实测 20), sev2→≤15 级, 无一为 16 → median 族被 cardinality 全灭; 候选域确证仅 {poisson5, quant_hist:2}; quant_hist:2 为确定性均衡化 (sigma≈1.4≠17.91) 且 R0 实测 ms=+33.2/vr=1.802 失配 → poisson5 是唯一自洽解",
+        "verification": "x_distortion/quantization.py:49-59 c=[24,16,8,6,4] (hist), c=[20,15,10,6,3] (median); R0 median:1 实测 unique=20"
+      },
+      {
+        "signal": "poisson5 剥离残差 §B (peeled_noise_check --pipeline noise_poisson:5): residual std=55.8, extreme_pct=57.52%, var_slope=-0.172, cross_ch_corr=0.0010, spatial_corr=0.334",
+        "R1_interpretation": "R1 只对 quant 剥离做过 §B (extreme_pct=79 为 level-jump 假阳性); 未做 poisson5 剥离",
+        "R2_reinterpretation": "噪声剥离需相同 seed, 否则残差=两次独立 Poisson 实现之差 (方差加倍, ±255 饱和处极值) → extreme_pct/IMPULSE 判读为已知 §B 假阳性 (SKILL 失败模式表); cross_ch≈0.001 表明白化、无结构, 不构成新增退化证据, 也不否定 poisson5",
+        "verification": "peeled_noise_check 输出: cross_ch_corr=0.0010, spatial_corr=0.334 (由饱和极值驱动), 无低频结构突起"
+      }
+    ],
+    "candidates_ranked": [
+      {
+        "rank": 1,
+        "pipeline": "noise_poisson:5",
+        "support_verify": "5/5 pairs MATCH 2/2 (R2 rounds 201-205 独立复验, 与 R1 一致)",
+        "full_signal_check": "pair0 sim vs target: bb 1.0021/1.0008, dct 0.0180/0.0179, sigma 17.91/17.91, zero 0.0405/0.0406, spatial 0.0072/0.0075, cross_ch 0.0094/0.0099, ivc 0.8957/0.8946, scaled -0.5667/-0.5645, ms -1.1/-1.1, vr 1.4343/1.4342, clip 0.0877/0.0877, chroma 2.2451/2.2453, spread 1.1188/1.1188, slope -1.1835/-1.1865, gm 7.6835/7.6803; pair1 sim vs target: dct 0.4467/0.4467, bb 1.010/1.0102, sigma 1.61/1.61, ms -0.8/-0.8, vr 1.0841/1.0832, clip 0.5516/0.5515, chroma 1.412/1.4111, spread 1.0525/1.0525, gm 3.9057/3.9076, slope -1.1048/-1.1050",
+        "decision": "KEEP (NO_CHANGE)"
+      },
+      {
+        "rank": 2,
+        "pipeline": "quantization_hist:2",
+        "support_verify": "R0 pair0 MISMATCH; R2 未重测 (确定性函数 sigma≈1.4, 与 target sigma=17.91 矛盾)",
+        "full_signal_check": "R0 实测 pair0: ms=+33.2, vr=1.802, chroma=1.487, clip=0.0233, sigma=1.4 → 4 项全局统计失配",
+        "decision": "REJECT (维持)"
+      },
+      {
+        "rank": 3,
+        "pipeline": "quantization_median:2",
+        "support_verify": "未测 (R2 新增 cardinality 排除)",
+        "reason": "c=15 → ≤15 级/通道, 与 target 16 级矛盾; median:1 已被 R0 实测 unique=20 排除",
+        "decision": "REJECT (R2 新增排除)"
+      }
+    ],
+    "support_verification_summary": {
+      "pair0": "MATCH 2/2 (R2)",
+      "pair1": "MATCH 2/2 (R2)",
+      "pair2": "MATCH 2/2 (R2)",
+      "pair3": "MATCH 2/2 (R2)",
+      "pair4": "MATCH 2/2 (R2)"
+    },
+    "test_candidate_calls": 5,
+    "final_decision": {
+      "pipeline": [
+        {
+          "function": "noise_poisson",
+          "severity": 5,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "R2 未发现任何可改善的新信号: full_analysis 与 R1 逐字节一致; 唯一新增可疑信号 (pair1 dct=0.4467/bb=1.0102 压缩伪影、SATURATION 伪阳性) 被 poisson5 模拟精确复现, 确认是内容+饱和固有伪影; 16 级候选域穷举后仅 poisson5 自洽 (quant_hist 确定性 sigma 与 ms/vr 失配, median 族 cardinality 不足); poisson5 剥离残差无结构。5/5 support 独立复验 MATCH 2/2。维持 noise_poisson:5 (NO_CHANGE); 支持 PSNR 30.89 的进一步提升需模型/训练侧 (信号已精确匹配, 管线侧无残余误差可修)。噪声步骤按 SKILL 规则永不 LIKELY, verdict=UNCERTAIN。"
+    }
+  }
+}

@@ -1,0 +1,919 @@
+{
+  "challenge_id": "blind_0004_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=0.999, unique_G_target=219 (ratio 0.859), dct_zero_ratio=0.493。块效应缺失；轻度 JPEG 仍待 PSNR 验证",
+      "blur": "gm_ratio=0.446 远低于 0.85 阈值，强烈提示 blur；spectral_slope_ratio=1.040 (阈值1.08) 偏弱；angular FFT anisotropy=0.0 (非 motion)；glass_score 未触发",
+      "noise": "noise_prior_sigma=0.74 (σ<2 → NO_NOISE)；raw residual spatial_corr=0.452/cross_ch=0.925 疑为 blur 残差污染，需剥离后复检",
+      "global": "NO_GLOBAL: variance_ratio=0.897 (部分可由 blur 解释), mean_shift=-0.5, clipped_fraction=0, contrast_spread_ratio=0.936"
+    },
+    "mode": "PSNR (sigma=0.7 < 2)",
+    "suspected": [
+      "blur_gaussian (gm_ratio=0.446)",
+      "mild jpeg (unique_G=219)",
+      "contrast_weaken (variance_ratio=0.897)"
+    ],
+    "ruled_out": [
+      "noise (σ=0.7<2)",
+      "brightness (mean_shift=-0.5≈0)",
+      "motion blur (anisotropy=0.0)"
+    ],
+    "image_observation": "degraded PNG 体积比 clean 小 26%（4.3MB→3.2MB），视觉上更平滑，符合高频损失（blur）"
+  },
+  "noise_6step_check": {
+    "source": "peeled_noise_check.py --pipeline 'blur_motion:1' (pair0 最终管线剥离)",
+    "extreme_pct": 67.91,
+    "vm_slope": 4.5725,
+    "var_slope": -0.0115,
+    "spatial_corr": 0.8818,
+    "rgb_ratio": 1.1087,
+    "cross_ch_corr": 0.957,
+    "noise_prior_sigma_peeled": 1.73,
+    "noise_prior_sigma_raw": 0.74,
+    "diagnosis": "NO_NOISE。extreme_pct>50% 且 sigma<5 → SKILL 已知 FP(blur 伪影)；spatial_corr=0.882 为 motion 随机角度失配导致的结构化残差(motion angle 每次随机, 非随机噪声)。决定证据: pair4 上同管线 PSNR=47.26dB 像素级吻合 + 其余支持图 CI 10/10, 证明残差来自角度失配而非噪声。sigma(1.73)<2 阈值。"
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "sigma=0.74 < 2, 不触发 Step 0.5 门控; API 不可用"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "信号来源: gm_ratio=0.446 远低于0.85阈值(梯度幅值减半), spectral_slope_ratio=1.04, anisotropy=0.0排除motion, block_boundary=0.999排除JPEG. 假设单一 gaussian blur, 中位严重度 sev3 起步"
+      },
+      "test_result": {
+        "psnr_rgb": 27.96,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "sev3 仅27.96dB, 按SKILL强制severity扫描先降: 若gm_ratio=0.446来自轻度blur则sev1更高PSNR; 同时检验 overshoot/zero_crossing 信号向 target 靠拢"
+      },
+      "test_result": {
+        "psnr_rgb": 29.21,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "sev1=29.21dB, sev3=27.96dB, 单调趋势未定; 补齐 sev2 完成强制severity扫描 (1,2,3均已测). sev1时block_boundary/unique匹配已好, 残余差异可能来自blur强度或第二步退化"
+      },
+      "test_result": {
+        "psnr_rgb": 28.9,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "peeled(blur_gaussian:1)残差std=8.8 spatial_corr=0.887 为结构化残差 → gaussian核不匹配. gm_ratio=0.446 强blur存在, gaussian sev扫描(29.2/28.9/28.0)无>30dB. 换跨族子类型 lens (MTF与gaussian不可区分, 需PSNR仲裁), sev1起"
+      },
+      "test_result": {
+        "psnr_rgb": 29.05,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_lens:2",
+        "thinking": "lens:1 CI=7/10优于gaussian各sev (zero_cross 13% vs 34%), 但PSNR29.05<30; 按SKILL强制severity扫描 lens±1: 测sev2找最优"
+      },
+      "test_result": {
+        "psnr_rgb": 28.71,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_lens:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "gaussian/lens sev1均~29dB且overshoot/zero_cross残差不消; glass_score未计算但patchy模糊可解释 gm_ratio=0.446+光谱斜率变化仅1.04 (非确定性blur PSNR不会>40). 测试 glass sev2"
+      },
+      "test_result": {
+        "psnr_rgb": 26.84,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "quantization_median:1",
+        "thinking": "信号重释: gaussian:1模拟gm_ratio=0.324 < target 0.446 (target更锐), 但var_ratio 0.894≈0.897匹配; target高频/零交叉/过冲高于纯blur模拟; unique_G=219. 假设量化中值滤波(non-det, 降方差/降unique但不完全平滑), 测quantization_median:1"
+      },
+      "test_result": {
+        "psnr_rgb": 25.19,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "quantization_median:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "gm_ratio信号: target=0.446 vs gauss1=0.324 (target更锐), 需要比gaussian:1更弱的blur响应; anisotropy=0.0虽排除强motion, 但sev1弱motion时各向异性可能不显著. 覆盖第4个blur子类型"
+      },
+      "test_result": {
+        "psnr_rgb": 26.6,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "run_full_analysis建议should_still_test(轻度JPEG可逃逸block_boundary检测); unique_G=219(ratio0.859) 与 target bb=0.9989 需PSNR验证; 也检验overshoot/zero_cross信号能否被JPEG ringing解释"
+      },
+      "test_result": {
+        "psnr_rgb": 25.29,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "关键: motion:1模拟聚合信号与target四指标几乎完全一致(gm 0.444vs0.446, bb 0.992vs0.999, var 0.892vs0.897, slope 1.061vs1.040); motion angle随机, 上轮PSNR低可能是角度失配. 重测并保存模拟图, 目视比对方向"
+      },
+      "test_result": {
+        "psnr_rgb": 30.03,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "motion:1第二次抽angle得30.03dB CI8/10(全部关键CI通过); 随机角度抽签验证: 若某次逼近真实角度PSNR应显著上升(确定性函数可>40dB). 继续抽取"
+      },
+      "test_result": {
+        "psnr_rgb": 27.26,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "第4次抽取随机角度: 已有26.60/30.03/27.26, 30.03时CI8/10关键信号全通过; 继续采样以逼近真实角度(确定性核, 角度对齐时PSNR应上升)"
+      },
+      "test_result": {
+        "psnr_rgb": 27.65,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support复核: pair0上motion:1聚合指标(gm/var/bb/slope)与target几乎一致且CI8/10最佳; 在pair1上验证同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 31.06,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support复核: pair0上motion:1聚合指标(gm/var/bb/slope)与target几乎一致且CI8/10最佳; 在pair2上验证同管线"
+      },
+      "test_result": {
+        "psnr_rgb": 25.43,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support复核延续: pair1/2均CI 10/10全通过; 在pair3上验证blur_motion:1"
+      },
+      "test_result": {
+        "psnr_rgb": 37.15,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "support复核延续: pair1/2均CI 10/10全通过; 在pair4上验证blur_motion:1"
+      },
+      "test_result": {
+        "psnr_rgb": 47.26,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 BlockA pair0: 复核 R0 主预测。信号来源: 5对 support 的 gm_ratio=0.446/0.643/0.647/0.634/0.723 全部远低于0.85, bb≈0.998-1.008 排除JPEG, mean_shift≈-0.5 排除brightness, peeled sigma=1.73<2 排除noise; pair4 R0 曾 47.26dB 像素级确认 motion:1 角度对齐。x_distortion blur_motion sev1=radius5/sigma3, angle=uniform(-90,90) 生成期隐藏随机参数, 本块测量其期望与波动"
+      },
+      "test_result": {
+        "psnr_rgb": 25.87,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 BlockA pair1: 复核 R0 主预测。信号来源: 5对 support 的 gm_ratio=0.446/0.643/0.647/0.634/0.723 全部远低于0.85, bb≈0.998-1.008 排除JPEG, mean_shift≈-0.5 排除brightness, peeled sigma=1.73<2 排除noise; pair4 R0 曾 47.26dB 像素级确认 motion:1 角度对齐。x_distortion blur_motion sev1=radius5/sigma3, angle=uniform(-90,90) 生成期隐藏随机参数, 本块测量其期望与波动"
+      },
+      "test_result": {
+        "psnr_rgb": 48.31,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 BlockA pair2: 复核 R0 主预测。信号来源: 5对 support 的 gm_ratio=0.446/0.643/0.647/0.634/0.723 全部远低于0.85, bb≈0.998-1.008 排除JPEG, mean_shift≈-0.5 排除brightness, peeled sigma=1.73<2 排除noise; pair4 R0 曾 47.26dB 像素级确认 motion:1 角度对齐。x_distortion blur_motion sev1=radius5/sigma3, angle=uniform(-90,90) 生成期隐藏随机参数, 本块测量其期望与波动"
+      },
+      "test_result": {
+        "psnr_rgb": 29.62,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 BlockA pair3: 复核 R0 主预测。信号来源: 5对 support 的 gm_ratio=0.446/0.643/0.647/0.634/0.723 全部远低于0.85, bb≈0.998-1.008 排除JPEG, mean_shift≈-0.5 排除brightness, peeled sigma=1.73<2 排除noise; pair4 R0 曾 47.26dB 像素级确认 motion:1 角度对齐。x_distortion blur_motion sev1=radius5/sigma3, angle=uniform(-90,90) 生成期隐藏随机参数, 本块测量其期望与波动"
+      },
+      "test_result": {
+        "psnr_rgb": 39.53,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_motion:1",
+        "thinking": "R1 BlockA pair4: 复核 R0 主预测。信号来源: 5对 support 的 gm_ratio=0.446/0.643/0.647/0.634/0.723 全部远低于0.85, bb≈0.998-1.008 排除JPEG, mean_shift≈-0.5 排除brightness, peeled sigma=1.73<2 排除noise; pair4 R0 曾 47.26dB 像素级确认 motion:1 角度对齐。x_distortion blur_motion sev1=radius5/sigma3, angle=uniform(-90,90) 生成期隐藏随机参数, 本块测量其期望与波动"
+      },
+      "test_result": {
+        "psnr_rgb": 22.88,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 BlockB pair0: 跨族确定性对照。信号来源: run_full_analysis 在 noise-branch 短路下建议 blur_gaussian:1 (BLUR_UNLIKELY->GAUSSIAN 兜底); 但 R0 pair0 实测 sim gm=0.324 vs target 0.446, target 更锐; 本块检验其 5 对均值能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 29.21,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 BlockB pair1: 跨族确定性对照。信号来源: run_full_analysis 在 noise-branch 短路下建议 blur_gaussian:1 (BLUR_UNLIKELY->GAUSSIAN 兜底); 但 R0 pair0 实测 sim gm=0.324 vs target 0.446, target 更锐; 本块检验其 5 对均值能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 30.64,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 BlockB pair2: 跨族确定性对照。信号来源: run_full_analysis 在 noise-branch 短路下建议 blur_gaussian:1 (BLUR_UNLIKELY->GAUSSIAN 兜底); 但 R0 pair0 实测 sim gm=0.324 vs target 0.446, target 更锐; 本块检验其 5 对均值能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 26.01,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 BlockB pair3: 跨族确定性对照。信号来源: run_full_analysis 在 noise-branch 短路下建议 blur_gaussian:1 (BLUR_UNLIKELY->GAUSSIAN 兜底); 但 R0 pair0 实测 sim gm=0.324 vs target 0.446, target 更锐; 本块检验其 5 对均值能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 26.35,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "R1 BlockB pair4: 跨族确定性对照。信号来源: run_full_analysis 在 noise-branch 短路下建议 blur_gaussian:1 (BLUR_UNLIKELY->GAUSSIAN 兜底); 但 R0 pair0 实测 sim gm=0.324 vs target 0.446, target 更锐; 本块检验其 5 对均值能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 25.55,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "R1 BlockC pair0: MTF 不可区分的第二跨族候选。信号来源: SKILL §C2 lens/gaussian MTF 曲线形状相同, 只能 PSNR 仲裁; R0 pair0 lens:1=29.05dB CI7/10 略优于 gaussian 6/10; 本块检验 5 对均值 (disk radius=2) 能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 29.05,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "R1 BlockC pair1: MTF 不可区分的第二跨族候选。信号来源: SKILL §C2 lens/gaussian MTF 曲线形状相同, 只能 PSNR 仲裁; R0 pair0 lens:1=29.05dB CI7/10 略优于 gaussian 6/10; 本块检验 5 对均值 (disk radius=2) 能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 30.68,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "R1 BlockC pair2: MTF 不可区分的第二跨族候选。信号来源: SKILL §C2 lens/gaussian MTF 曲线形状相同, 只能 PSNR 仲裁; R0 pair0 lens:1=29.05dB CI7/10 略优于 gaussian 6/10; 本块检验 5 对均值 (disk radius=2) 能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 25.87,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "R1 BlockC pair3: MTF 不可区分的第二跨族候选。信号来源: SKILL §C2 lens/gaussian MTF 曲线形状相同, 只能 PSNR 仲裁; R0 pair0 lens:1=29.05dB CI7/10 略优于 gaussian 6/10; 本块检验 5 对均值 (disk radius=2) 能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 26.4,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "R1 BlockC pair4: MTF 不可区分的第二跨族候选。信号来源: SKILL §C2 lens/gaussian MTF 曲线形状相同, 只能 PSNR 仲裁; R0 pair0 lens:1=29.05dB CI7/10 略优于 gaussian 6/10; 本块检验 5 对均值 (disk radius=2) 能否超过 motion:1 的 33.24"
+      },
+      "test_result": {
+        "psnr_rgb": 25.59,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 48.31,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 47.26,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 39.53,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 37.15,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 31.06,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 30.68,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 30.64,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 30.03,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 29.62,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 29.21,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 29.21,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 29.05,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 29.05,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 28.9,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_lens:2",
+      "psnr_rgb": 28.71,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 27.96,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 27.65,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 27.26,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 26.84,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 26.6,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 26.4,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 26.35,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 26.01,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 25.87,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 25.87,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 25.59,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 25.55,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 25.43,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": 25.29,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "quantization_median:1",
+      "psnr_rgb": 25.19,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_motion:1",
+      "psnr_rgb": 22.88,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_motion",
+        "severity": 1,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "LIKELY",
+    "alternatives": [
+      {
+        "function": "blur_gaussian",
+        "severity": 1,
+        "psnr_pair0": 29.21,
+        "ci_pass": "6/10",
+        "function_family": "blur",
+        "note": "MTF 不可区分的跨族备选; gm_ratio 失配(gauss1 sim=0.324 vs target=0.446)显著, 仅为兜底"
+      }
+    ],
+    "rationale": "单步 blur_motion:1。核心证据链: (1) pair0 聚合信号逐项吻合: target gm=0.446/var=0.897/bb=0.9989/slope_ratio=1.040 vs motion:1 模拟 gm=0.440-0.444/var=0.892-0.893/bb=0.992-0.996/slope=1.046-1.061; gaussian:1 模拟 gm=0.324 明显过度模糊(与 target 失配), 其余 blur 子类型 PSNR/CI 均更差。(2) PSNR 无法达 40dB 的根因: x_distortion blur_motion 的 angle=np.random.uniform(-90,90) 为生成期隐藏随机参数, 每次施加深随机重抽; pair0 5 次抽签 PSNR=26.60/30.03/27.26/27.65。(3) 决定性验证: 在 support pair4 上同一管线恰好角度对齐 → PSNR=47.26dB (>40 像素级确认) + CI 10/10; pair1/2/3 CI 均 10/10 (PSNR 31.06/25.43/37.15 受角度随机限制)。(4) 无其他退化: block_boundary=0.999 排除 JPEG(JPEG:1 实测使 bb 升至 ~1.39, PSNR 25.29); noise_prior sigma=0.74(剥离后 1.73)且 noise sev1 对应 sigma≈12.75 量级 → NO_NOISE; mean_shift=-0.5 → 无 brightness; variance_ratio 0.897 由 blur 完整解释(blur 模拟 0.892-0.894); anisotropy=0.0 在本图对 motion 失效(motion:1 模拟自身亦测得 0.0), 不作为排除依据。",
+    "signal_reinterpretation": "初判 ruled_out motion(anisotropy=0.0) 被推翻: run_full_analysis 的 residual_anisotropy 仅在 blur 被 gm 判据触发时才计算, 本图因 sigma=0.74 触发 has_noise 分支走 spectral_slope(1.040<1.08) 提前返回 BLUR_UNLIKELY, anisotropy 实为未计算值 0.0; 而 motion:1 模拟图自身同样测得 FFT_anisotropy=0.0 → 该指标在本图无判别力。gm_ratio=0.446 是唯一在噪声分支被忽略的强 blur 信号。",
+    "support_verification": {
+      "pair0": {
+        "best_psnr": 30.03,
+        "ci": "8/10",
+        "draws": [
+          26.6,
+          30.03,
+          27.26,
+          27.65
+        ]
+      },
+      "pair1": {
+        "psnr": 31.06,
+        "ci": "10/10"
+      },
+      "pair2": {
+        "psnr": 25.43,
+        "ci": "10/10"
+      },
+      "pair3": {
+        "psnr": 37.15,
+        "ci": "10/10"
+      },
+      "pair4": {
+        "psnr": 47.26,
+        "ci": "10/10",
+        "aggregate_check": "motion:1 模拟 gm=0.715/var=0.958/bb=0.997/slope=1.044 vs target gm=0.723/var=0.961/bb=0.998/slope=1.042, sigma 均 0.7 → 五项全吻合"
+      }
+    },
+    "budget": {
+      "test_candidate_calls": 16,
+      "max_allowed": 25
+    }
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "LIKELY + R0 support PSNR 34.91 < 35 dB",
+    "signal_reinterpretation": [
+      {
+        "signal": "gm_ratio (5对 support)",
+        "values": [0.446, 0.643, 0.647, 0.634, 0.7231],
+        "reinterpretation": "R0 曾指出 run_full_analysis 在 has_noise 分支以 spectral_slope<1.08 提前返回 BLUR_UNLIKELY, gm 被忽略; 本轮逐对复核: 5/5 对 gm<0.85 (其中 4 对 <0.72), 与 blur_motion:1 模拟量级(gm≈0.44-0.72)吻合, blur 存在性 5/5 确认"
+      },
+      {
+        "signal": "spectral_slope_ratio (5对)",
+        "values": [1.0404, 1.026, 1.0416, 1.0596, 1.0415],
+        "reinterpretation": "全部处于 1.08 阈值边界下方但均 ≥1.026, 与 sev1 轻度 blur 的预期一致(经验上 sev≥2 才达 1.12); 这是阈值边界信号, 不构成对 blur 的反证"
+      },
+      {
+        "signal": "variance_ratio (5对)",
+        "values": [0.8973, 0.9869, 0.9442, 0.9606, 0.9605],
+        "reinterpretation": "pair0 0.897 与 blur_motion:1 模拟 0.892-0.893 完全吻合; 其余 0.94-0.99 由各图内容差异解释; 无需 contrast/brightness 第二步"
+      },
+      {
+        "signal": "mean_shift (5对)",
+        "values": [-0.5, -0.5, -0.5, -0.4, -0.5],
+        "reinterpretation": "恒为 -0.5/255≈0.2%, 属 uint8 舍入级; 5 对一致反而排除 brightness 全局变换"
+      },
+      {
+        "signal": "block_boundary (5对)",
+        "values": [0.9989, 0.9982, 0.9994, 1.0079, 0.9975],
+        "reinterpretation": "全部 ≈1.0 (<1.05); R0 实测 JPEG:1 会使 bb 升至 ~1.39 → 5/5 排除 compression; unique_G 219-256 的波动由 blur 与内容差异解释"
+      },
+      {
+        "signal": "noise sigma (5对) + peeled §B 复核",
+        "values": [0.74, 0.74, 0.37, 0.37, 0.74],
+        "reinterpretation": "全部 <2 → NO_NOISE; peeled_noise_check(blur_motion:1, pair0) 复核 sigma=1.73<2, extreme_pct=67.91% 为 SKILL 已知 blur 伪影假阳性, residual std=11.1 与 spatial_corr=0.882 为随机角度失配的结构化残差, 非噪声"
+      },
+      {
+        "signal": "residual_anisotropy / PCA / glass_score",
+        "values": "未计算 (缺省 0.0)",
+        "reinterpretation": "复审确认 R0 修正: has_noise 分支在 spectral_slope<1.08 时提前 return, 三项子类型信号均未测量; 0.0 不是 motion 的排除证据"
+      }
+    ],
+    "candidates_ranked": [
+      {
+        "rank": 1,
+        "pipeline": "blur_motion:1 (R0 现管线 5 对重测)",
+        "support_psnr": [25.87, 48.31, 29.62, 39.53, 22.88],
+        "support_mean": 33.24,
+        "ci": ["7/10", "10/10", "10/10", "10/10", "10/10"],
+        "note": "pair1 48.31 / pair3 39.53 再次给出角度对齐的像素级确认; 角度失配对 PSNR 低但 CI 仍 10/10"
+      },
+      {
+        "rank": 2,
+        "pipeline": "blur_gaussian:1",
+        "support_psnr": [29.21, 30.64, 26.01, 26.35, 25.55],
+        "support_mean": 27.55,
+        "ci": ["6/10", "6/10", "8/10", "9/10", "8/10"],
+        "note": "确定性 sigma=1, 均值落后 motion 5.69 dB; zero_crossing_density 系统性偏差 18-39% (sim gm=0.324 vs target 0.446), 无一对 >31 dB"
+      },
+      {
+        "rank": 3,
+        "pipeline": "blur_lens:1",
+        "support_psnr": [29.05, 30.68, 25.87, 26.40, 25.59],
+        "support_mean": 27.52,
+        "ci": ["7/10", "7/10", "9/10", "9/10", "8/10"],
+        "note": "disk radius=2, 均值落后 motion 5.72 dB; 无一对 >31 dB"
+      }
+    ],
+    "support_validation": {
+      "procedure": "每个候选在 5 对 support 上逐一模拟 + PSNR/CI 验证 (PSNR 模式, sigma<2)",
+      "best_pipeline": "blur_motion:1",
+      "r0_support_psnr": 34.91,
+      "r1_recheck_mean": 33.24,
+      "r0_r1_gap": -1.67,
+      "gap_explanation": "x_distortion blur_motion sev1 内部 angle=np.random.uniform(-90,90) 生成期隐藏随机参数, add_distortion 不支持固定角度; R0/R1 差异为抽样波动; 两轮共 3 次角度对齐 >39 dB (R0 pair4 47.26, R1 pair1 48.31, pair3 39.53)"
+    },
+    "final_decision": "NO_CHANGE",
+    "reason": "三候选 5 对均值 motion=33.24 > gaussian=27.55 > lens=27.52; 确定性替代最高单对 30.68 dB, 无一满足 >40 dB 或相对上一轮 +2 dB 的 CHANGE 门槛; 信号重释无新证据, 维持 blur_motion:1。"
+  }
+}

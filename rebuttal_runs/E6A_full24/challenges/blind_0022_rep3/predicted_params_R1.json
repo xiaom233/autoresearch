@@ -1,0 +1,62 @@
+{
+  "challenge_id": "blind_0022_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_glass", 3], ["compression_jpeg", 1]],
+  "pipeline": [
+    {"function": "blur_glass", "severity": 3, "verdict": "LIKELY"},
+    {"function": "compression_jpeg", "severity": 1, "verdict": "LIKELY"}
+  ],
+  "pipeline_string": "blur_glass:3,compression_jpeg:1",
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 5}, {"function": "compression_jpeg", "severity": 1}],
+      "pipeline_string": "blur_glass:5,compression_jpeg:1",
+      "psnr": 26.79,
+      "function_family": "blur_glass+compression_jpeg",
+      "reason": "R1 T3 severity 边界扫描: 全覆盖 sev2/3/4/5 后 sev3 仍最优; sev5 落后 2.96dB"
+    },
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 3}, {"function": "compression_jpeg", "severity": 2}],
+      "pipeline_string": "blur_glass:3,compression_jpeg:2",
+      "psnr": 29.14,
+      "function_family": "blur_glass+compression_jpeg",
+      "reason": "JPEG severity +1 备份 (bb 误差 7% vs sev1 4-5%); 落后 sev1 0.61dB"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 3}, {"function": "compression_jpeg", "severity": 1}],
+      "pipeline_string": "blur_gaussian:3,compression_jpeg:1",
+      "psnr": 26.90,
+      "function_family": "blur_gaussian+compression_jpeg",
+      "reason": "确定性 gaussian 族最佳 (sev2/3/4/5 全覆盖: 26.06/26.90/26.43/24.89); 落后 glass 2.85dB"
+    },
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 4}, {"function": "compression_jpeg", "severity": 1}],
+      "pipeline_string": "blur_motion:4,compression_jpeg:1",
+      "psnr": 19.72,
+      "function_family": "blur_motion+compression_jpeg",
+      "reason": "run_full_analysis FFT DT 主预测 (residual_anisotropy=2.8078, low confidence); R1 T2 公平对照 (最优 JPEG sev1) PSNR=19.72, 落后 glass 10.03dB → motion 假说被排除, 仅存档"
+    }
+  ],
+  "analysis": {
+    "verdict": "LIKELY",
+    "tier": 1,
+    "ci_pass_rate": "7/10 (pair0 R0), 7-8/10 (R1 pair1-4)",
+    "mode": "PSNR (sigma=1.11 < 2) + signal 复核",
+    "support_pairs_psnr": {
+      "pair0": 29.75,
+      "pair0_repeat_r0": 29.73,
+      "pair1": 31.40,
+      "pair2": 30.19,
+      "pair3": 31.41,
+      "pair4": 28.95
+    },
+    "candidates_tested_r1": [
+      {"pipeline": "blur_glass:3,compression_jpeg:1 (控制, signal)", "result": "MATCH 3/3 (blur:spectral_slope, blur:wiener_kernel, compression:block_boundary)", "delta_vs_r0": "="},
+      {"pipeline": "blur_motion:4,compression_jpeg:1", "result": "PSNR 19.72", "delta_vs_r0": -10.03},
+      {"pipeline": "blur_glass:5,compression_jpeg:1", "result": "PSNR 26.79", "delta_vs_r0": -2.96},
+      {"pipeline": "blur_gaussian:2,compression_jpeg:1", "result": "PSNR 26.06", "delta_vs_r0": -3.69}
+    ],
+    "rationale": "R1 信号重释按 REFLECT_INSTRUCTIONS: (1) 确定性信号 (block_boundary=1.7523, dct_zero_ratio=0.8178, unique_G=254/256, gm_ratio=0.3968, spectral_slope_ratio=1.1045, glass_score=0.6367, sigma=1.11) 与 R0 逐项一致, 无 RNG 偏差; (2) variance_ratio=0.8169 与 contrast_spread_ratio=0.9253 自洽 (纯线性 scale 时 spread²=0.856≈观测上界), 最小可用 contrast_weaken (scale sev1=0.75 → var_ratio=0.5625) 远超观测; mean_shift=-0.0012<0.005, clipped=0.13%, residual_intensity_corr=0.0045≈0 → NO_GLOBAL 维持; (3) noise 定量排除: 所有 noise sev1 的 σ≥12.75 (gaussian) / ~18-20 (speckle/poisson), impulse 1% 会贡献 MSE≈161 (PSNR 上限≈24.6dB), 而 R0 无噪声 sim 已达 29.75dB; R1 peeled sigma=1.73 下界<2, spatial_corr=0.9572 为结构性残差, extreme_pct=55.5% 为 SKILL 已记录假阳性; (4) anisotropy=2.8078 的 motion DT (low conf) 被公平 PSNR 对照 (同为 jpeg:1: glass 29.75 vs motion 19.72) 与 wiener 核匹配 (T1 MATCH) 排除, 各向异性可归因于 JPEG 8×8 块轴对齐结构。结论: 4 个 R1 候选均未达 CHANGE 阈值 (>40dB 或相对 R0 +2dB), 保留 glass:3+jpeg:1。训练 support PSNR=23.25<35 的根因是 glass shuffle 随机置换不可逆 (仿真 PSNR 本身封顶 ~30dB, R0 复测 29.73±0.02), 不是管线误识别。"
+  }
+}

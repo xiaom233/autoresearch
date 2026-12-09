@@ -1,0 +1,37 @@
+{
+  "challenge_id": "blind_0015_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_glass", 1], ["brightness_darken_shfit_RGB", 3]],
+  "r1_pipeline": [["blur_glass", 1], ["brightness_darken_shfit_RGB", 3]],
+  "support_psnr_r0": 20.92,
+  "r0_sim_support_psnr_5pairs": [26.35, 35.41, 25.25, 20.7, 29.64],
+  "r1_sim_support_psnr_5pairs": [26.34, 35.44, 25.25, 20.7, 29.65],
+  "candidates_tested": [
+    {"id": "T1", "pipeline": "brightness_darken_shfit_RGB:3", "pair0_psnr": 22.57, "pair0_ci": "7/10", "conclusion": "reject: blur 存在的反证 (hf_lf 偏低 0.110, 零像素多 1.209pp); R0 从未单独测过 RGB:3"},
+    {"id": "T2", "pipeline": "blur_gaussian:2,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.35, "pair0_ci": "7/10", "conclusion": "reject: 确定性核 25.35 << 40; 目标 hf_lf 高于 gaussian2 模拟 0.144 (目标更锐)"},
+    {"id": "T3", "pipeline": "blur_lens:2,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.15, "pair0_ci": "8/10", "conclusion": "reject: 确定性核 25.15 << 40; 目标 hf_lf 仍高 0.083"},
+    {"id": "T4", "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3", "pair0_psnr": 21.53, "pair0_ci": "9/10", "conclusion": "keep as alternative: blur-first 顺序从未测过, 统计兼容 (hf_lf 2%, zero_crossing 9%, overshoot 1%), 但 PSNR 未达 +2dB; CI 不可用于函数选择"},
+    {"id": "T5", "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.30, "pair0_ci": "8/10", "conclusion": "reject: 最后一个确定性顺序缺口 (lens1 blur-first) 25.30 << 40 → 确定性 gaussian/lens 全族排除"}
+  ],
+  "test_candidate_calls": 10,
+  "best_validation": {
+    "winner": "blur_glass:1,brightness_darken_shfit_RGB:3 (R0 不变)",
+    "pair0_psnr": 26.34,
+    "pair0_ci": "8/10",
+    "support_5pairs_psnr": [26.34, 35.44, 25.25, 20.7, 29.65],
+    "support_5pairs_mean": 27.48,
+    "runner_up": "blur_gaussian:2,brightness_darken_shfit_RGB:3 pair0 25.35 (差 -0.99 dB, 且为确定性核低 PSNR = 函数错误)",
+    "stochastic_alternative": "blur_motion:1,brightness_darken_shfit_RGB:3 pair0 21.53 (CI 9/10)"
+  },
+  "signal_sources": [
+    "mean_shift=-50.8 + clipped_fraction=0.0208 → 加性 RGB shift sev3 (0.2*255=51); 乘性 HSV/gamma 暗化同幅度时 variance_ratio 应 ~0.3-0.5, 与观测 0.8269 不符 → 维持 RGB:3",
+    "brightness-only RGB:3 pair0 22.57 dB + hf_lf diff=-0.110 (目标更钝) + 零像素 diff=-1.209pp → blur 存在且先于 shift",
+    "确定性排除补全: gaussian1 (25.26/25.42), gaussian2 (25.35), lens1 (25.43/25.30), lens2 (25.15) 全部 <<40 dB; 确定性核正确时应像素级复现 → gaussian/lens 全族排除",
+    "gm_ratio=0.5068 + spectral_slope_ratio=1.071 (低于 1.08 阈值) + glass shuffle 随机性 → 随机核 glass 证据保留; R0/R1 5 对玻璃抽样 PSNR 20.7-35.4 为随机上限",
+    "motion: FFT anisotropy 在 full_analysis_R1 的 signals 中缺省 (0.0 为默认打印), 不能据此硬排除; blur-first motion 统计兼容但 PSNR 21.53 无改善",
+    "unique_G=202 + dct_zero_ratio=0.5135 的 compression 复查: JPEG sev1 即 quality=25 (x_distortion/compression.py), 必然显著抬高 block_boundary 并大幅降低 unique_G; 目标 block_boundary=0.9944 → compression 排除",
+    "noise: noise_prior sigma=0.74 (R1 重跑) / peeled sigma=1.24 < 2; peeled extreme_pct=63.22% 属 blur 残差已知假阳性 (SKILL reflection_triggers) → NO_NOISE"
+  ],
+  "reason": "R1 补齐了 R0 的三个验证缺口 (brightness-only、确定性 blur sev2、blur-first 顺序), 全部确定性候选均以 22.57-25.43 dB 远低于确定性复现阈值 40 dB 被排除; 剩余可能的真解只有随机核 glass 或 motion, 其中 glass 的 5 对 support 复现均值 27.48 dB ≈ R0 27.47 dB (多次独立 shuffle 抽样高度一致), 而 motion 最高仅 21.53-21.93 dB. 无候选满足 >40 dB 或 +2 dB 的 CHANGE 条件, 故维持 R0 pipeline (NO_CHANGE). UNCERTAIN 无法通过仿真消除 (随机核不可像素级复现), 留待训练后 GT PSNR 仲裁."
+}

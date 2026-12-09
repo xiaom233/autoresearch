@@ -1,0 +1,1050 @@
+{
+  "challenge_id": "blind_0009_setC",
+  "qwen_gate": {
+    "available": false,
+    "note": "Qwen/API unavailable; sigma=22.6 not boundary but noise-vs-saturation signals contradictory -> gate would trigger; skipped per E6B instructions"
+  },
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION (block_boundary=0.998, unique_G=256, dct_zero_ratio=0.0212; 0%FP signal -> likely none, mild JPEG still tested)",
+      "blur": "BLUR_UNLIKELY (spectral_slope_ratio=0.996, anisotropy=0.00, gm_ratio=6.30 unusable due to noise; slope target -1.1069 vs clean -1.1113 -> no blur evidence)",
+      "noise": "sigma(wavelet)=22.61, cross_ch_corr=0.2928, residual_intensity_corr=0.4164 -> analysis suggests GAUSSIAN_YCrCb but residual-intensity correlation and huge chroma_ratio make saturation/gamma confound plausible",
+      "global": "variance_ratio=1.6019, mean_shift=-6.6/255, chroma_ratio=3.8955, clipped_fraction=0.3584, heavy_clipping=True -> saturation_strengthen likely; noise_corrected saturation check says not noise-only"
+    },
+    "mode": "SIGNAL (sigma=22.6)",
+    "suspected": [
+      "saturate_strengthen (HSV or YCrCb, high severity)",
+      "noise_gaussian (type/sigma uncertain, possibly partially saturation residual)"
+    ],
+    "ruled_out_or_unlikely": [
+      "blur (spectral slope flat, anisotropy 0)",
+      "compression_jpeg (block_boundary 0.998, unique_G 256)",
+      "brightness pure shift (channel mean directions inconsistent, mean_shift small)"
+    ]
+  },
+  "noise_6step_check": {
+    "source": "peeled_noise_check.py on pair0 (residual = target - simulated deterministic)",
+    "raw_residual": {
+      "residual_std": 68.2,
+      "extreme_pct": 54.64,
+      "zero_ratio": 0.0083,
+      "vm_slope": 1.2207,
+      "var_slope": 0.3858,
+      "ivc": 0.354,
+      "spatial_corr": 0.7377,
+      "rgb_ratio": 1.6063,
+      "cross_ch_corr": 0.6131,
+      "ch_stds": [
+        71.1,
+        47.4,
+        76.1
+      ]
+    },
+    "peeled_residual": {
+      "peel_pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1",
+      "residual_std": 75.9,
+      "extreme_pct": 59.69,
+      "zero_ratio": 0.1891,
+      "vm_slope": 2.4117,
+      "var_slope": -5.4897,
+      "ivc": 0.303,
+      "spatial_corr": 0.6826,
+      "rgb_ratio": 1.5874,
+      "cross_ch_corr": 0.6832,
+      "ch_stds": [
+        82.9,
+        52.6,
+        83.5
+      ]
+    },
+    "six_step_values": {
+      "extreme_pct": 59.69,
+      "vm_slope": 2.4117,
+      "var_slope": -5.4897,
+      "spatial_corr": 0.6826,
+      "rgb_ratio": 1.5874,
+      "cross_ch_corr": 0.6832
+    },
+    "sim_reference_pure_ycrcb": {
+      "noise_gaussian_YCrCb:4": {
+        "residual_std": 56.9,
+        "extreme_pct": 50.79,
+        "vm_slope": -3.7308,
+        "var_slope": 0.3228,
+        "spatial_corr": 0.4924,
+        "rgb_ratio": 1.7698,
+        "cross_ch_corr": 0.5219,
+        "ch_stds": [
+          58.6,
+          38.9,
+          68.9
+        ]
+      },
+      "noise_gaussian_YCrCb:5": {
+        "residual_std": 69.7,
+        "extreme_pct": 50.62,
+        "vm_slope": -2.3849,
+        "var_slope": -2.687,
+        "spatial_corr": 0.5557,
+        "rgb_ratio": 1.7101,
+        "cross_ch_corr": 0.5424,
+        "ch_stds": [
+          72.4,
+          48.7,
+          83.3
+        ]
+      }
+    },
+    "diagnosis": "GAUSSIAN_YCrCb. rgb_ratio 1.59-1.71 > 1.4, ch_stds R~B>>G (71/47/76), cross_ch 0.61-0.68 = YCrCb conversion signature; wavelet noise_prior sigma=22.61. extreme_pct ~50-60% is a structural artifact for signed residuals (P(res<=1)~0.5 by construction; known FP, not impulse: zero_ratio=0.0083 vs ~0.9 expected for impulse). vm_slope/var_slope elevated by deterministic overshoot of the saturation peel; pure YCrCb sims show negative vm_slope. Speckle rejected (cross_ch 0.038, sigma mismatch 29%), gaussian_RGB rejected (sigma mismatch 46%, channel std pattern), poisson rejected (raw var_slope 0.386<1.0, rgb_ratio>1.4), impulse rejected (zero_ratio). Severity: sev3/sev4 sigma MATCH, sev5 +45% WEAK; composite satY5+blur1+noise4 sigma=22.36-23.35 vs target 22.61."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:4",
+        "thinking": "R1: wavelet sigma=22.6; raw residual ch_stds R=71/G=47/B=76 (R/B>G pattern) + rgb_ratio=1.61 -> YCrCb noise; sev4 luma=20.4/chroma=47.9 gives predicted residual std~69 vs measured 68.2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:5",
+        "thinking": "R2: severity scan sev4->5 to check sigma match boundary; sev5 luma=22.95/chroma=64.3 vs target wavelet 22.6; predicted residual std ~92 vs measured 68"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=45%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:3",
+        "thinking": "R3: severity scan sev4-1=3 to bracket best; sev3 luma=17.85/chroma=33.9 -> predicted sigma lower than target 22.6"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:4",
+        "thinking": "R4: regenerate sev4 sim with output for detailed signal comparison (sev3/4 both MATCH sigma; sev5 WEAK 45%)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:5",
+        "thinking": "R5: raw residual vm_slope=1.22 + ric=0.42 suggest multiplicative speckle; test sigma+residual structure; speckle sev5 c=0.42"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)"
+        ],
+        "pipeline": "noise_speckle:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2",
+        "thinking": "R6: control test RGB gaussian sev2 (sigma=0.1*255=25.5); distinguishes channel-independent vs YCrCb noise via cross-channel signature"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=46%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:4,contrast_strengthen_scale:1",
+        "thinking": "R7: target global signals exceed pure sev4 noise (vr 1.60 vs 1.29, clip .358 vs .223, chroma 3.90 vs 2.96) and ms=-6.6 vs +2.0 -> add mild global contrast strengthen (x1.4) after noise (priority 2)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)",
+          "global:mean_shift (diff=0.0368)",
+          "global:variance_ratio (diff=18%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:4,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:4,saturate_strengthen_YCrCb:1",
+        "thinking": "R8: chroma_ratio target 3.90 > pure sev4 2.96 and sev5 3.58; test chroma boost x2 after noise (saturation YCrCb sev1); expect chr/clip/vr up, check ms/ric"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=70%)",
+          "global:mean_shift (diff=0.0417)",
+          "global:variance_ratio (diff=14%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:4,saturate_strengthen_YCrCb:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,noise_gaussian_YCrCb:3",
+        "thinking": "R9: target raw residual std/ch_stds match sev5 but wavelet sigma lower and ric=0.42 -> deterministic global likely BEFORE noise; saturation YCrCb x3 (sev2) + YCrCb noise sev3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0159)",
+          "global:variance_ratio (diff=54%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:2,noise_gaussian_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "thinking": "R10: SatY2+N3 matched sigma but all global magnitudes below target (chr 2.84 vs 3.90, clip .21 vs .36, vr 1.28 vs 1.60); scale up: SatY x5 + noise sev4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0167)",
+          "global:variance_ratio (diff=30%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2,noise_gaussian_YCrCb:3",
+        "thinking": "R11: switch saturation subtype to HSV (x6 S) before noise sev3; compare ric/xcc/chroma signature vs YCrCb saturation"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0928)",
+          "global:variance_ratio (diff=90%)"
+        ],
+        "pipeline": "saturate_strengthen_HSV:2,noise_gaussian_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:4",
+        "thinking": "R12: SatY3+N4 closest so far (sp .72 vs .74; std 65 vs 68; ch_stds close) but chr/clip/vr/ric below target; raise saturation to sev4 x8 keeping noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0156)",
+          "global:variance_ratio (diff=18%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:1,noise_gaussian_YCrCb:4",
+        "thinking": "R13: S-curve per-channel stretch (c=2) is intensity-dependent nonlinear -> predicted ms~-8, ric up, chroma/vr/clip up; test as global before noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0326)",
+          "global:variance_ratio (diff=58%)"
+        ],
+        "pipeline": "contrast_strengthen_stretch:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:5,blur_gaussian:1",
+        "thinking": "R14: target sigma 22.6 < pure sev5 32.5 while raw std/ch_stds match sev5; noise->mild blur (sigma=1) smooths HH validly; Wiener kernel corr is the calibrated blur probe under noise"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=91%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:5,blur_gaussian:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R15: blur->noise order keeps full noise sigma; tests blur presence via Wiener kernel while sigma stays noise4-level"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,noise_gaussian_YCrCb:4",
+        "thinking": "R16: control - motion blur is anisotropic (target anisotropy=0.00), if Wiener/spectral blur checks still MATCH then they are FP under noise; if MISMATCH, blur_gaussian:1 match in R15 is meaningful"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "blur:wiener_kernel (corr=0.744)"
+        ],
+        "pipeline": "blur_motion:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,noise_gaussian_YCrCb:4",
+        "thinking": "R17: scale sensitivity of Wiener check - if sigma3 also matches, sigma1 match is uninformative; if mismatch, target kernel is sharp => blur_gaussian:1 likely real"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.235)",
+          "blur:wiener_kernel (corr=0.678)"
+        ],
+        "pipeline": "blur_gaussian:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R18: combine all evidence - saturation x16 (chroma 3.90 needs > SatY4 level after blur), mild gaussian blur sigma1 (Wiener+slope scale-sensitive match), noise sev4 (R15 4/4 MATCH, sigma band)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0192)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:4",
+        "thinking": "R19: order swap (physical: optical blur then ISP saturation then sensor noise proxy); sat x16 on blurred base may bring chroma 4.25->~3.9 and change ms"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0190)"
+        ],
+        "pipeline": "blur_gaussian:1,saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R20: mandatory mild-JPEG probe (should_still_test, MISS_comp_BY_NOISE risk); block_boundary=0.998 expected no-JPEG; bb/dct diff checks decide"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=32%)"
+        ],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R21+: support pair 1 verification of final candidate satY5+blur1+noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0294)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R21+: support pair 2 verification of final candidate satY5+blur1+noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0134)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R21+: support pair 3 verification of final candidate satY5+blur1+noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.162)",
+          "noise:sigma (diff=68%)",
+          "global:mean_shift (diff=0.0896)",
+          "global:variance_ratio (diff=60%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R21+: support pair 4 verification of final candidate satY5+blur1+noise4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:5,blur_gaussian:1,saturate_strengthen_YCrCb:5",
+        "thinking": "R1: pair3 target sigma=12.85 vs pair0 22.61 => noise sigma is content-dependent, impossible if noise is last; implies noise precedes content-dependent clipping (saturation last). Order noise->blur->sat (blind_challenge priority: noise p0, blur p1, sat p2). Wavelet sigma 22.61 ~= YCrCb sev5 luma 22.95; satY5 k=16 clips chroma noise (target chroma_ratio 3.8955, clipped_fraction 0.3584); check whether sat-last clipping bias explains target mean_shift -6.6 (R0 sat-first only -1.8)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.624)",
+          "noise:sigma (diff=80%)",
+          "noise:structured_residual (FWHM=6.0px)",
+          "global:mean_shift (diff=0.0629)",
+          "global:variance_ratio (diff=88%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:5,blur_gaussian:1,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:3",
+        "thinking": "R1: re-examine noise severity belt. Target ric=0.4156 vs R0-sim 0.254 and per-pair target sigma varies 12.85/22.61/26.32; pure sev3 already MATCHED pair0 sigma (R0 R3). Lower-chroma noise (sev3: luma 17.85/chroma 33.9) may reduce the clipping-HF suppression on dark content (pair3 sigma 12.85) while pair0 noise:sigma stays within 20%. Verify sigma+vr keep matching on pair0."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=27%)",
+          "global:mean_shift (diff=0.0137)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:1,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1: untested global subtype boundary. R0 only probed HSV at sev2 (k=6, ms bias -30/255) with noise3; HSV sev1 k=3 is the untested midpoint. Target mean_shift -6.6 while satY5-sim only -1.8 (R0 sim); HSV S-clip sets one RGB channel toward 0 => stronger darkening bias than YCrCb chroma clip, predicted ms -6..-12. Check vr/sigma/slope interplay with noise4 (sigma band sev4 confirmed by R26: sev3 under by 27%)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0438)",
+          "global:variance_ratio (diff=66%)"
+        ],
+        "pipeline": "saturate_strengthen_HSV:1,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1: R0 alt#2 retest with blur. R0 R12 (satY4+noise4, no blur) gave mean_shift diff 0.0156 (better than satY5 composite 0.0192) but vr 18%; satY4 k=8 halves chroma clipping vs k=16 -> clipping-bias darkening may approach target -6.6. Adding blur1 completes the 3-step structure; check whether vr/sigma stay within thresholds or degrade like HSV did."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0139)",
+          "global:variance_ratio (diff=23%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1 final support validation (pair0): unchanged incumbent pipeline; R1 candidates noise5-order (WEAK), noise3 (sigma -27%), HSV1 (vr -66%), satY4 (vr -23%) all regressed vs incumbent 5/6 on pair0."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0191)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1 final support validation (pair1): unchanged incumbent pipeline."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0294)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1 final support validation (pair2): unchanged incumbent pipeline."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0135)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1 final support validation (pair3): unchanged incumbent pipeline; pair3 is dark portrait with per-pair target sigma=12.85 and vr=3.85 (content-dependent clipping), expected weakest pair."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.160)",
+          "noise:sigma (diff=67%)",
+          "global:mean_shift (diff=0.0896)",
+          "global:variance_ratio (diff=60%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 33,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "thinking": "R1 final support validation (pair4): unchanged incumbent pipeline."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "saturate_strengthen_YCrCb",
+        "severity": 5,
+        "verdict": "UNCERTAIN",
+        "evidence": "chroma_ratio target 3.8955 vs sim 4.25 (9%); noise-corrected saturation FP check false; pure YCrCb:4/5 noise alone only reaches chroma 2.96/3.58 -> extra deterministic chroma boost required; variance_ratio matched on pairs 0/1/2/4; mean_shift residual -4.8/255 unexplained (all x_distortion brightness/gamma functions >= sev1 shift mean far more; only clipping-bias differences remain)"
+      },
+      {
+        "function": "blur_gaussian",
+        "severity": 1,
+        "verdict": "UNCERTAIN",
+        "evidence": "Wiener kernel corr>0.85 on 5/5 pairs, spectral slope match 4/5; scale/anisotropy controls under noise: blur_motion:1 Wiener MISMATCH (corr=0.744), blur_gaussian:3 both MISMATCH (slope diff 0.235, corr=0.678) -> target kernel is mild (~sigma1) isotropic; blur DT: gaussian default (lens MTF-indistinguishable, listed as alternative)"
+      },
+      {
+        "function": "noise_gaussian_YCrCb",
+        "severity": 4,
+        "verdict": "UNCERTAIN",
+        "evidence": "noise_prior sigma=22.61; severity band: sev3/sev4 MATCH, sev5 WEAK (+45%); raw residual rgb_ratio 1.59-1.71, ch_stds R~B>>G, cross_ch 0.61-0.68 -> YCrCb; RGB (+46%)/speckle (+29%) sigma mismatch; noise steps never LIKELY (exp37)"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "Tier-3 mixed noise+deterministic. Signals indicate 3 steps in order saturation_strengthen_YCrCb (sev5) -> blur_gaussian (sev1) -> noise_gaussian_YCrCb (sev4). Deterministic-first order required: saturation AFTER noise inflates sigma (N4+SatY1: +70%) and blur AFTER noise suppresses it (draw sigma~3 vs target 22.6), so GT order is deterministic->noise. Final composite verified: pair0 PARTIAL 5/6 (only mean_shift mismatch 0.0192), pair1 PARTIAL 5/6, pair2 PARTIAL 5/6, pair3 WEAK 2/6 (dark portrait causes content-dependent saturation clipping mismatch), pair4 MATCH 6/6 with identical parameters. Compression ruled out (block_boundary 0.998, JPEG1 probe MISMATCH 32%).",
+    "support_validation": {
+      "pair0": {
+        "verdict": "PARTIAL",
+        "matched": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched": [
+          "global:mean_shift (diff=0.0192)"
+        ],
+        "round": 18
+      },
+      "pair1": {
+        "verdict": "PARTIAL",
+        "matched": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched": [
+          "global:mean_shift (diff=0.0294)"
+        ],
+        "round": 21
+      },
+      "pair2": {
+        "verdict": "PARTIAL",
+        "matched": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched": [
+          "global:mean_shift (diff=0.0134)"
+        ],
+        "round": 22
+      },
+      "pair3": {
+        "verdict": "WEAK",
+        "matched": [
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched": [
+          "blur:spectral_slope (diff=0.162)",
+          "noise:sigma (diff=68%)",
+          "global:mean_shift (diff=0.0896)",
+          "global:variance_ratio (diff=60%)"
+        ],
+        "round": 23,
+        "note": "dark portrait clean: target sigma=12.85, variance_ratio=3.85, mean_shift=+12.0, ric=0.66 - extreme saturation clipping on very dark content, content-dependent amplification of parameter error"
+      },
+      "pair4": {
+        "verdict": "MATCH",
+        "matched": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched": [],
+        "round": 24
+      }
+    },
+    "alternatives": [
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 5
+          },
+          {
+            "function": "blur_gaussian",
+            "severity": 1
+          },
+          {
+            "function": "noise_gaussian_YCrCb",
+            "severity": 3
+          }
+        ],
+        "note": "noise severity belt: YCrCb:3 verified MATCH on pair0 (R3); family same, severity -1",
+        "family": "noise severity variant"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 4
+          },
+          {
+            "function": "blur_gaussian",
+            "severity": 1
+          },
+          {
+            "function": "noise_gaussian_YCrCb",
+            "severity": 4
+          }
+        ],
+        "note": "saturation severity belt: satY:4+noise4 matched sigma+clean residual with chroma 3.86~target 3.90 (R12); with blur chroma would undershoot",
+        "family": "saturation severity variant"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 5
+          },
+          {
+            "function": "blur_lens",
+            "severity": 1
+          },
+          {
+            "function": "noise_gaussian_YCrCb",
+            "severity": 4
+          }
+        ],
+        "note": "blur subtype alternative: lens sev1 is isotropic disk radius2; SKILL blur DT says lens MTF indistinguishable from gaussian",
+        "family": "blur subtype variant"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 5
+          },
+          {
+            "function": "blur_gaussian",
+            "severity": 1
+          },
+          {
+            "function": "noise_gaussian_RGB",
+            "severity": 2
+          }
+        ],
+        "note": "cross-family noise control: RGB:2 sigma mismatch 46% and lacks R/B>G channel pattern; kept only for training-time arbitration, low confidence",
+        "family": "noise family variant (rejected by signals)"
+      }
+    ],
+    "budget": {
+      "test_candidate_used": 24,
+      "limit": 25,
+      "note": "converged at round 18/19; remaining rounds 20-24 = JPEG probe + 4 support pairs"
+    }
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN, R0 support PSNR 23.24",
+    "signal_reinterpretation": [
+      "pair3 target sigma=12.85 vs pair0 22.61 vs pair4 26.32 (2x spread): tested noise-first/sat-last order candidate (noise_gaussian_YCrCb:5,blur_gaussian:1,saturate_strengthen_YCrCb:5, R25) -> WEAK 1/6, noise:sigma +80%, spectral_slope diff 0.624. Refuted: sat-after-noise creates binary clipped chroma noise that destroys the flat spectral_slope (target ratio 0.996). Sigma spread instead explained by content-dependent MAD-HF estimate (pair3 clipped_fraction 0.3784, ric 0.6589; pair4 detailed content 26.32). R0 sat-first order retained.",
+      "noise severity boundary: R0 R3 pure noise_gaussian_YCrCb:3 MATCHED pair0 -> composite test satY5+blur1+noise3 (R26): PARTIAL 4/6, noise:sigma -27% (sim 16.5 vs 22.61) -> sev4 confirmed; combined with R0 sev5 +45% WEAK, sev4 is the only in-band severity.",
+      "global subtype boundary: R0 probed HSV only at sev2+noise3. HSV:1+blur1+noise4 (R27): PARTIAL 4/6, global:mean_shift diff 0.0438 (HSV clips one channel to 0 -> darkens far beyond target -6.6/255) and variance_ratio -66% -> saturate_strengthen_YCrCb confirmed.",
+      "saturation severity boundary: satY4+blur1+noise4 (R28): PARTIAL 4/6, mean_shift 0.0139 (marginal gain vs 0.0192) but variance_ratio -23% regression -> satY5 confirmed as the best clipping level.",
+      "mean_shift residual re-interpreted: target -6.6/255 (p0), -8.4 (p4), +12.0 (p3); sim clipping-bias ~-1.8/255 (p0). All x_distortion brightness_* functions at sev>=1 shift mean by >=25.5/255 (darken_shfit_RGB sev1 c=0.1) -> no additive deterministic step can supply -6.6/255; residual is content-dependent saturation clipping bias. Pair4 matched (6/6), pair3 sign flips with dark content. Threshold <0.005 unreachable; persistent 1.3-7.5/255 gap accepted as irreducible.",
+      "compression re-checked: block_boundary 0.998/1.0025, unique_G=256, JPEG:1 probe MISMATCH 32% (R0 R20) -> no compression, unchanged.",
+      "ric 0.4156 (p0) > R0-sim 0.254 re-examined: intensity-correlated residual consistent with clipping-bias + chroma noise, not gamma (all gamma functions at sev1 shift mean >=25/255 and change variance ratio; contrast_strengthen_* tested WEAK in R0 R7/R13)."
+    ],
+    "candidates": [
+      {"pipeline": "noise_gaussian_YCrCb:5,blur_gaussian:1,saturate_strengthen_YCrCb:5", "round": 25, "result": "WEAK 1/6 (noise:sigma +80%, slope 0.624, vr 88%)", "decision": "REJECT"},
+      {"pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:3", "round": 26, "result": "PARTIAL 4/6 (noise:sigma -27%, ms 0.0137)", "decision": "REJECT"},
+      {"pipeline": "saturate_strengthen_HSV:1,blur_gaussian:1,noise_gaussian_YCrCb:4", "round": 27, "result": "PARTIAL 4/6 (ms 0.0438, vr -66%)", "decision": "REJECT"},
+      {"pipeline": "saturate_strengthen_YCrCb:4,blur_gaussian:1,noise_gaussian_YCrCb:4", "round": 28, "result": "PARTIAL 4/6 (ms 0.0139, vr -23%)", "decision": "REJECT"}
+    ],
+    "support_validation": {
+      "pipeline": "saturate_strengthen_YCrCb:5,blur_gaussian:1,noise_gaussian_YCrCb:4",
+      "pair0": {"verdict": "PARTIAL", "matched": 5, "mismatched": ["global:mean_shift (diff=0.0191)"], "round": 29},
+      "pair1": {"verdict": "PARTIAL", "matched": 5, "mismatched": ["global:mean_shift (diff=0.0294)"], "round": 30},
+      "pair2": {"verdict": "PARTIAL", "matched": 5, "mismatched": ["global:mean_shift (diff=0.0135)"], "round": 31},
+      "pair3": {"verdict": "WEAK", "matched": 2, "mismatched": ["blur:spectral_slope (diff=0.160)", "noise:sigma (diff=67%)", "global:mean_shift (diff=0.0896)", "global:variance_ratio (diff=60%)"], "round": 32, "note": "dark-portrait content limit: target sigma=12.85, vr=3.85, ms=+12.0; MAD-HF estimate and clipping bias are content-dependent"},
+      "pair4": {"verdict": "MATCH", "matched": 6, "mismatched": [], "round": 33}
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "saturate_strengthen_YCrCb", "severity": 5, "verdict": "UNCERTAIN"},
+        {"function": "blur_gaussian", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "noise_gaussian_YCrCb", "severity": 4, "verdict": "UNCERTAIN"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "No R1 candidate beat the incumbent (5/6 on pair0); all four regressed on at least one previously matched signal, and none improved the sole systematic mismatch (content-dependent clipping-bias mean_shift) or pair3's content-limited WEAK. Fresh 5-pair validation of the unchanged pipeline reproduces R0 exactly (PARTIAL 5/6 x3, WEAK 2/6, MATCH 6/6). Support PSNR 23.24 limitation is irreducible seed/content mismatch, not an alternative-candidate path.",
+      "budget": {"test_candidate_used_r1": 9, "new_candidates": 4, "limit_candidates": 5, "limit_calls": 15, "rounds": [25, 26, 27, 28, 29, 30, 31, 32, 33]}
+    }
+  }
+}

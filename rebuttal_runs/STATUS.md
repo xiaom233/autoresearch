@@ -117,3 +117,10 @@
 
 - 之前“功耗不满”的原因是：0.45M RestoreNet + batch=1 逐图全分辨率评估 + CPU 在线退化；RFA/规划阶段是纯 CPU，GPU 空闲属正常。
 - 现在 E2（31M DFPIR，8 卡并行）实测 **95–100% 利用率、292–299W / 300W**，说明 GPU 本身可被喂满；小模型训练/逐图评估的瓶颈在 CPU 数据管线与串行评估，不在 GPU 算力。
+
+## DS-1017 鲁棒性补跑（2026-12-09 完成）
+
+- **E6-A rep3**：24 场景独立盲识别 + R0（Direct Swin+SG）全部完成；23/24 触发 R1 反思（21 NO_CHANGE、2 CHANGE：0017 删 speckle、0024 glass→gaussian），R1 训练 2 次；R2 无触发。fixed-LQ 选模后 rep3 macro DIV2K **27.773** / LSDIR **25.243**；三次（rep1/rep2/rep3）within-SD 0.714/0.593 dB，max gap 13.043/10.854 dB（原重尾仍在 0009）。
+- **E6-B setC**：24 场景独立采样 5 对 DIV2K-train support；23/24 触发 R1（3 CHANGE：0001 删 quant、0003 lens→glass、0011 补 speckle），R2 两项均 NO_CHANGE。blind_0018_setC 的 GCM R0 训练 NaN（与 Exp2 的 GCM 不稳定一致），无可用 checkpoint，按失败标注，分母 23。fixed-LQ 选模后 setC macro DIV2K **27.124** / LSDIR **24.627**；setA/setB/setC 三组 within-SD 1.016/0.940 dB，median/max gap 0.421/8.825、0.346/9.046 dB。
+- 产物：`rebuttal_runs/DS1017_ROBUSTNESS/`（selection/reflection plans、逐图 fixed-LQ 指标、`robustness_summary.json/md`）；挑战目录内保留 r0/r1/r2 决策、reflection 与 timing。`rebuttal_plan/15_DS1017_当前结果表格.md` 第 2/3 节已更新为三次/三组口径。
+- 注意：setC 的 R1 训练策略沿用 R0 架构（仅 2 个真实 DC 变更且未改变 Tier S/A 架构门控），与原 setA/B 的“R1 单独策略 Agent”流程不同，已在交付说明中标注。

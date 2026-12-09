@@ -1,0 +1,687 @@
+{
+  "challenge_id": "blind_0013_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED: block_boundary=1.3257 (>1.05, 0%FP), dct_zero_ratio=0.5587, unique_G=256 (no quantization-level loss)",
+      "blur": "BLUR_UNLIKELY: gm_ratio=1.5594 (noise-destroyed), spectral_slope_ratio=0.9954 (threshold 1.08), FFT anisotropy=0.0",
+      "noise": "GAUSSIAN_YCrCb (low confidence): noise_prior_sigma=2.59, spatial_corr=0.5196, cross_channel_corr=0.8935, residual_intensity_corr=0.4804 (gamma_suspect=true)",
+      "global": "NO_GLOBAL: variance_ratio=0.8426 but spread_ratio=0.9612; mean_shift=-6.9/255=-0.027 flagged brightness_from_jpeg=true (JPEG present) -> brightness masked as JPEG artifact; chroma_ratio=0.9647"
+    },
+    "mode": "SIGNAL (sigma=2.59)",
+    "suspected": [
+      "compression_jpeg (definite, block_boundary 0%FP)",
+      "noise (mild, type uncertain: gaussian_RGB vs YCrCb; sigma may be attenuated by JPEG if JPEG is last)"
+    ],
+    "ruled_out": [
+      "blur (spectral_slope_ratio=0.9954, gm_ratio>1 noise-dominated)",
+      "global contrast/saturation (spread_ratio=0.9612, chroma_ratio=0.9647)",
+      "quantization (unique_G=256 full range)"
+    ],
+    "open_questions": [
+      "mean_shift=-6.9 may be real brightness/gamma or JPEG artifact",
+      "variance_ratio=0.8426 may be JPEG smoothing"
+    ]
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "sigma=2.59 in boundary zone (2<sigma<10) would trigger Qwen noise gate; API unavailable per instructions, skipped"
+  },
+  "noise_6step_check": {
+    "method": "peeled_noise_check.py on peeled residual (pair0, strip compression_jpeg:2 only; residual = speckle + JPEG residue)",
+    "extreme_pct": 64.83,
+    "zero_ratio": 0.0718,
+    "vm_slope": 0.4935,
+    "var_slope": -0.0093,
+    "spatial_corr": 0.749,
+    "rgb_ratio": 1.0547,
+    "cross_channel_corr": 0.9169,
+    "intensity_var_corr": 0.9694,
+    "ch_stds": [
+      20.0,
+      20.3,
+      21.1
+    ],
+    "residual_std": 20.5,
+    "diagnosis": "extreme_pct=64.8% 为有符号残差伪影(+JPEG残留, SKILL 已知FP: extreme_pct>50%且sigma<5 -> 忽略IMPULSE)。rgb_ratio=1.05<1.4 且 ch_stds 均衡 -> 非YCrCb。vm_slope=0.49 显著偏高 -> 方差随局部均值平方增长 -> SPECKLE 特征(受JPEG残留污染但方向明确)。var_slope=-0.0093 非Poisson。最终由经验验证确认: noise_speckle:3 在5/5对复现全部8项内容依赖统计量(sigma/gm/mean_shift/variance_ratio/dct_zero/bb/clip/spread)。"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "Round 1: run_full_analysis block_boundary=1.326 (0%FP) -> JPEG definite. Calibrate severity; start with recommended sev=2 (q18)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:3",
+        "thinking": "Round 1: JPEG severity sweep; bb=1.326 target, sev2 matched, check if sev3 higher-q fits better"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=11%)"
+        ],
+        "pipeline": "compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Round 1: JPEG severity sweep lower bound; check if sev1 (q25) bb lower than target 1.326"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=10%)"
+        ],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:1,compression_jpeg:2",
+        "thinking": "Round 1 global: target mean_shift=-6.9 (all ch same dir), variance_ratio=0.843, clipped 7%->2%: gamma-like darkening hypothesis (gamma=1.4 sev1); combined with confirmed JPEG sev2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0500)",
+          "global:variance_ratio (diff=196%)"
+        ],
+        "pipeline": "brightness_darken_gamma_RGB:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "thinking": "Round 2: peel showed rgb_ratio=1.05 flat slope -> Gaussian RGB; noise-before-JPEG (dct_zero lower than JPEG-only, gm inflated, sigma 2.6); noise sev1 is library minimum (sigma 12.75 attenuated by JPEG q18)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=80%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2,compression_jpeg:2",
+        "thinking": "Round 2: noise1+jpeg2 sim sigma=1.1 vs target 2.59, gm=1.06 vs 1.56 -> q18 annihilated sigma12.75 noise; raise pre-JPEG noise to sev2 (sigma=25.5) so surviving noise matches target"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:3,compression_jpeg:2",
+        "thinking": "Round 2: dct_zero trend 0.73(clean)->0.71(n1)->0.64(n2) vs target 0.56; gm 1.06->1.26 vs 1.56 -> continue noise severity scan to sev3 (sigma=38.25, pre-JPEG)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,compression_jpeg:2",
+        "thinking": "Round 2 cross-family: gaussian RGB3 matched shape but mean_shift -2.2 vs -6.9; speckle multiplicative clipping bias at highlights would explain content-dependent darkening (pair3 -0.9 dark img, pair4 -9.1 bright sky)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=60%)"
+        ],
+        "pipeline": "noise_speckle:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2,compression_jpeg:2",
+        "thinking": "Round 2: speckle1 sigma=1.5, gm=1.16, ms=-3.1 vs target 2.59/1.56/-6.9 -> severity scan up (sev2 c=0.21)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=20%)"
+        ],
+        "pipeline": "noise_speckle:2,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Round 2: speckle2 closer (sigma diff 20%, gm 1.34, ms -4.9, vr 0.881 vs target 1.56/-6.9/0.843) -> sev3 c=0.28"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Support validation pair1: same pipeline params as pair0 (scenario-wide degradation); speckle3+jpeg2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Support validation pair2: same pipeline; speckle3+jpeg2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Support validation pair3: same pipeline; speckle3+jpeg2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Support validation pair4: same pipeline; speckle3+jpeg2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1-incumbent re-verify: signal re-analysis pair0 完全复现 R0 (bb=1.326, vm_slope=0.4935, var_slope=-0.0093, rgb_ratio=1.05, sigma=2.59). 复核 R0 pipeline 是否仍 MATCH"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:4,compression_jpeg:2",
+        "thinking": "R1-C1 severity 上边界: R0 仅扫过 speckle sev1-3 (sev3 sigma 2.60 vs 目标 2.59 精确匹配), 未测 sev4. peeled §B vm_slope=0.4935 指向乘性 speckle; 若真实严重度更高, sev4 (sigma 约 +19%) 的 sigma/gm/variance_ratio 会更贴合"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_speckle:4,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2,noise_speckle:3",
+        "thinking": "R1-C2 顺序边界: R0 采用 noise->jpeg (物理: 噪声先于存储). 检验反向 jpeg->noise 是否能更贴合: 若 JPEG 先, 后续 speckle 会部分掩蔽 8x8 块边界 (bb 更高) 且改变 dct_zero/gm; 用 bb+sigma 判断顺序"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=567%)",
+          "compression:block_boundary (diff=20%)"
+        ],
+        "pipeline": "compression_jpeg:2,noise_speckle:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_impulse:2,compression_jpeg:2",
+        "thinking": "R1-C3 类型边界: peeled §B 自动诊断 IMPULSE (extreme_pct=64.83%). SKILL 已知FP: extreme_pct>50% 且 sigma<5 + JPEG 残留 -> 忽略. 但自动诊断直接给出 IMPULSE, 需一次信号验证排除: 若真为 impulse, extreme_pct 与 sigma 应匹配; 否则 WEAK/MISMATCH"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_impulse:2,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2",
+        "thinking": "R1-C4 类型边界: full_analysis 仍报 GAUSSIAN_YCrCb (低置信), 但 peeled §B rgb_ratio=1.0547<1.4 且 ch_stds 均衡 [20.0,20.3,21.1] 不支持 YCrCb; 测一次 YCrCb:3 确认该信号边界 (sigma/clean_residual/bb)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_poisson:3,compression_jpeg:2",
+        "thinking": "R1-C5 类型边界: peeled §B var_slope=-0.0093 (<1.0, 排除 Poisson), vm_slope=0.4935 指向乘性; 测 poisson:3 作为 var_slope 信号的对照验证 (若 poisson 成立应 sigma 匹配且 vm_slope 特征不同)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_poisson:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support p1: 独立复核 incumbent (信号源: pair0 全部信号复现 + 5 候选全部 <=PARTIAL 被拒; speckle3+jpeg2 为唯一 MATCH)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support p2: 独立复核 incumbent"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support p3: 独立复核 incumbent"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support p4: 独立复核 incumbent (p4 含高亮天空, mean_shift 内容依赖最大 -9.1, 为 speckle 饱和裁剪关键证据)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [],
+  "psnr_ranking_note": "PSNR/CI 不适用: sigma=2.59 ≥ 2 且含随机 speckle 噪声, seed 失配使像素级 PSNR 无意义 (SKILL 判据分离规则)。全部候选均以 verify_signals 信号模式验证, 排名见 signal_verification_summary。",
+  "signal_verification_summary": {
+    "pair0_main": [
+      {
+        "pipeline": "compression_jpeg:2",
+        "verdict": "MATCH",
+        "detail": "bb only check; target bb=1.326 vs 1.292 (-2.5%)"
+      },
+      {
+        "pipeline": "compression_jpeg:3",
+        "verdict": "MISMATCH",
+        "detail": "block_boundary +11% -> JPEG sev>2 rejected"
+      },
+      {
+        "pipeline": "compression_jpeg:1",
+        "verdict": "MISMATCH",
+        "detail": "block_boundary -10% -> JPEG sev<2 rejected"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:1,compression_jpeg:2",
+        "verdict": "WEAK",
+        "detail": "mean_shift diff=0.050, var_ratio diff=196% -> gamma global rejected"
+      },
+      {
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "verdict": "PARTIAL",
+        "detail": "sigma diff 80%; sim gm=1.06 vs 1.56, ms=-1.1 vs -6.9"
+      },
+      {
+        "pipeline": "noise_gaussian_RGB:2,compression_jpeg:2",
+        "verdict": "PARTIAL",
+        "detail": "sigma diff 40%; sim gm=1.26, ms=-1.7"
+      },
+      {
+        "pipeline": "noise_gaussian_RGB:3,compression_jpeg:2",
+        "verdict": "MATCH(3/3 checks)",
+        "detail": "但 global 统计不符: sim ms=-2.2 vs -6.9, vr=0.898 vs 0.843 -> 非最终"
+      },
+      {
+        "pipeline": "noise_speckle:1,compression_jpeg:2",
+        "verdict": "PARTIAL",
+        "detail": "sigma diff 60%; sim gm=1.16, ms=-3.1"
+      },
+      {
+        "pipeline": "noise_speckle:2,compression_jpeg:2",
+        "verdict": "PARTIAL",
+        "detail": "sigma diff 20%; sim gm=1.34, ms=-4.9, vr=0.881"
+      },
+      {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "verdict": "MATCH",
+        "detail": "全统计量复现: bb 1.317/1.326, gm 1.560/1.5594, sigma 2.60/2.59, ms -6.9/-6.9, vr 0.843/0.8426"
+      }
+    ],
+    "support_validation": {
+      "pipeline": "noise_speckle:3,compression_jpeg:2",
+      "p1": {
+        "verdict": "MATCH",
+        "bb": "1.764/1.744",
+        "gm": "3.42/3.43",
+        "sigma": "1.85/1.85",
+        "ms": "-3.5/-3.5",
+        "vr": "0.939/0.939",
+        "dct": "0.684/0.684"
+      },
+      "p2": {
+        "verdict": "MATCH",
+        "bb": "1.409/1.400",
+        "gm": "1.89/1.89",
+        "sigma": "3.21/3.21",
+        "ms": "-3.3/-3.3",
+        "vr": "0.912/0.911",
+        "dct": "0.475/0.478"
+      },
+      "p3": {
+        "verdict": "MATCH",
+        "bb": "1.640/1.640",
+        "gm": "1.35/1.35",
+        "sigma": "1.11/1.11",
+        "ms": "-0.8/-0.9",
+        "vr": "0.989/0.987",
+        "dct": "0.808/0.807"
+      },
+      "p4": {
+        "verdict": "MATCH",
+        "bb": "1.425/1.430",
+        "gm": "1.71/1.70",
+        "sigma": "2.22/2.22",
+        "ms": "-9.1/-9.1",
+        "vr": "0.811/0.811",
+        "dct": "0.547/0.547"
+      },
+      "chroma_check": "chroma_ratio tgt/sim: p0 0.965/0.966, p1 0.951/0.952, p2 0.890/0.891, p3 0.981/0.983, p4 1.242/1.244 -> 无第三退化步骤",
+      "conclusion": "5/5 对全部 MATCH, 8项内容依赖统计量逐一复现 (仿真值/目标值)"
+    }
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_speckle",
+        "severity": 3,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "compression_jpeg",
+        "severity": 2,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "两步管线: noise_speckle:3 -> compression_jpeg:2。JPEG 由 block_boundary=1.33-1.74 (0%FP) 确定, 严重度由 bb 与 dct_zero_ratio 双信号锁定 sev2 (sev1 -10%, sev3 +11%)。噪声类型初判 GAUSSIAN_YCrCb(低置信)被数据推翻: rgb_ratio=1.05 排除 YCrCb; §B vm_slope=0.49 指向 multiplicative speckle; 关键证据是内容依赖的 mean_shift(-0.9..-9.1) 与 variance_ratio(0.81..0.99): 亮图(p4 -9.1)暗图(p3 -0.9)差异极大, 符合 speckle 在亮部饱和裁剪产生的乘性负偏置, 而非任何固定 global 函数(gamma1.4 测试 var_ratio 反向 +196% 被拒)。最终 noise_speckle:3+compression_jpeg:2 在 pair0 与 4 对 support 上把 bb/dct_zero/gm/sigma/mean_shift/variance_ratio/spread/chroma 全部复现到小数点后2位, 确认无第三退化步骤、无 blur、无 global。noise 步骤按规则永不 LIKELY (seed失配), 故 overall=UNCERTAIN。",
+    "robustness": {
+      "jpeg_severity": "sev1/sev3 在 pair0 分别 -10%/+11% 被拒; sev2 在 5/5 对 bb 与 dct_zero 双信号匹配",
+      "speckle_severity": "sev1 (sigma diff 60%) / sev2 (sigma diff 20%) 被拒; sev3 在 5/5 对匹配",
+      "third_step_check": "chroma_ratio/spread_ratio/spectral_slope 在 5/5 对与两步仿真一致 (如 p4 chroma 1.242 vs sim 1.244), 无残余信号 -> 无第三步骤"
+    }
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 29.37 dB) -> 按协议强制反思",
+    "method": "信号重释 (非 residual 诊断): 重跑 pair0 run_full_analysis + peeled §B, 逐项复核 R0 未测/阈值边界信号, 再对 5 个新候选做 verify_signals 5 对支撑验证",
+    "signal_reevaluation": [
+      {"signal": "block_boundary", "value": "1.3257 (pair0); support 1.40-1.74", "conclusion": "JPEG 确认 (>1.1, 0%FP), 与 R0 一致, 不可被 PSNR 推翻"},
+      {"signal": "unique_G", "value": "256 (target=clean=256)", "conclusion": "无颜色量化损失, 与 R0 一致"},
+      {"signal": "dct_zero_ratio", "value": "0.5587", "conclusion": "与 jpeg:2 仿真匹配, sev1/sev3 已由 bb 否决"},
+      {"signal": "noise_prior sigma", "value": "2.59", "conclusion": "与 R0 一致; 处于 2-10 边界区, Qwen API 不可用, 继续 SIGNAL 模式"},
+      {"signal": "residual_intensity_corr", "value": "0.4809 (R0 0.4804, 浮点微差)", "conclusion": "乘性噪声特征, 支持 speckle 而非 gaussian/impulse"},
+      {"signal": "peeled §B extreme_pct", "value": "64.83% (剥离 jpeg:2 后)", "conclusion": "SKILL 已知 FP (>50% 且 sigma<5, JPEG 残留) -> 忽略 IMPULSE 自动诊断; 已用 impulse:2 实测排除"},
+      {"signal": "peeled §B vm_slope / var_slope", "value": "0.4935 / -0.0093", "conclusion": "方差随局部均值平方增长 -> 乘性 speckle; var_slope<1.0 排除 Poisson; 与 R0 逐位一致"},
+      {"signal": "peeled §B rgb_ratio / ch_stds", "value": "1.0547 / [20.0,20.3,21.1]", "conclusion": "非 YCrCb (rgb_ratio<1.4 且通道均衡), 与 R0 一致"},
+      {"signal": "gm_ratio / spectral_slope_ratio / FFT anisotropy", "value": "1.5594 / 0.9954 / 0.0", "conclusion": "无 blur (5 对 slope_ratio 0.97-0.995, 阈值 1.08); gm 被噪声抬高不可用"},
+      {"signal": "variance_ratio / contrast_spread_ratio", "value": "0.8426 / 0.9612", "conclusion": "内容依赖方差收缩, R0 已证实由 speckle 高光裁剪复现 (sim 0.843), 非全局 contrast"},
+      {"signal": "mean_shift / clipped_fraction", "value": "-6.9 / 0.0205; p3 -0.9, p4 -9.1", "conclusion": "内容依赖暗化 = speckle 乘性正噪声在亮部裁剪的负偏置; impulse:2 仿真 ms=-0.6 被否, gamma 已在 R0 被否 (+196% var)"},
+      {"signal": "chroma_ratio", "value": "0.9647; p4 1.2423", "conclusion": "R0 已证实 speckle 仿真复现 (p4 sim 1.244), 无 global saturation 第三步骤"}
+    ],
+    "candidate_ranking": [
+      {"rank": 1, "pipeline": "noise_speckle:3,compression_jpeg:2", "pair0": "MATCH (3✓/0✗)", "support": "p1-p4 MATCH", "status": "KEEP"},
+      {"rank": 2, "pipeline": "noise_speckle:4,compression_jpeg:2", "pair0": "PARTIAL (sigma diff 40%; sim sigma 3.34 vs 2.59, ms -9.1 vs -6.9, bb -3.3%, dct -10%)", "status": "REJECTED sev4 过强"},
+      {"rank": 3, "pipeline": "noise_impulse:2,compression_jpeg:2", "pair0": "PARTIAL (sigma diff 40%; sim ms -0.6 vs -6.9, vr 0.9431 vs 0.8426, RIC -0.0678 vs 0.4809)", "status": "REJECTED 排除 §B extreme_pct FP 建议"},
+      {"rank": 4, "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2", "pair0": "PARTIAL (sigma diff 40%)", "status": "REJECTED rgb_ratio 1.05"},
+      {"rank": 5, "pipeline": "noise_poisson:3,compression_jpeg:2", "pair0": "PARTIAL (sigma diff 40%)", "status": "REJECTED var_slope -0.0093"},
+      {"rank": 6, "pipeline": "compression_jpeg:2,noise_speckle:3", "pair0": "WEAK (sigma diff 567%, bb diff 20%)", "status": "REJECTED 顺序反转, JPEG 必须最后"}
+    ],
+    "support_validation": {
+      "pipeline": "noise_speckle:3,compression_jpeg:2",
+      "round4_pair0": "MATCH (noise:sigma, noise:clean_residual, compression:block_boundary)",
+      "round5_p1": "MATCH", "round5_p2": "MATCH", "round5_p3": "MATCH", "round5_p4": "MATCH",
+      "summary": "R1 独立复核 5/5 对 MATCH (3✓/0✗); 无候选在任何支撑对上超过 MATCH"
+    },
+    "budget": {"new_candidates": 5, "test_candidate_calls": 10, "cap": "5 candidates / 15 calls"},
+    "decision": "NO_CHANGE",
+    "rationale": "R1 信号重释全部复现 R0 (pair0 仅 residual_intensity_corr 0.4804->0.4809 浮点微差; peeled §B 六项逐位一致), 未发现被忽略/误判/阈值边界信号。R0 未覆盖的 5 个边界候选全部 ≤PARTIAL, 且内容依赖统计量 (mean_shift/variance_ratio/RIC) 明确不符; incumbent 唯一 MATCH 并通过 R1 独立 5 对验证。Support PSNR 29.37 dB 反映两步退化 (speckle 乘性噪声 + JPEG) 的恢复难度, 不构成识别错误证据; 噪声候选按协议禁止凭 PSNR 拒绝。维持 noise_speckle:3 -> compression_jpeg:2, overall UNCERTAIN (噪声步 seed 失配永不 LIKELY)。"
+  }
+}

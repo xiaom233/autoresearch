@@ -1,0 +1,34 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "全部4步 verdict=UNCERTAIN (overall tier3/UNCERTAIN, SIGNAL mode)：brightness_brighten_gamma_RGB:1 (mean_shift 15.5 vs 16.5)、blur_lens:4 (spectral_slope diff 0.078, wiener corr>0.85, 4/4 MATCH)、saturate_weaken_HSV:1 (chroma 0.2753 vs target 0.354, 存在 no-sat alternative 0.3873)、contrast_weaken_scale:2 (variance_ratio 0.2608 vs 0.2482) → exp37 安全兜底：极不自信时不加组件，纯 Swin + Direct",
+    "contrast variance_ratio=0.2482≠1.0 (Tier A) 但 full_analysis fp_checks contrast_from_saturation=true + brightness_contrast_both=true，且管线含 saturate_weaken_HSV:1（ColorPre 禁用场景 saturation 有害）→ 不启用 ColorPre",
+    "FiLM-GCM 需 contrast + 结构化局部(motion/jpeg)，本挑战结构化步骤是 blur_lens:4（verify_signals MATCH 的 blur 子类型，非 motion/jpeg）→ 不启用 FiLM-GCM",
+    "residual_anisotropy=1.9168>1.7 存在，但最终 blur 子类型为 lens:4（gaussian:4 为备选），motion 未被选定；且 contrast 存在时 MDTA/OCAB 崩溃（exp10）→ 不启用 OCAB，Swin 为必需注意力",
+    "brightness gamma 家族 UNCERTAIN（gamma_RGB 拟合最佳，shift 型备选），非 brightness_HSV 高置信 → ColorMLP 不启用 (+0.28 仅限 HSV 置信场景)",
+    "noise 步骤排除：noise_prior sigma=2.47 在无噪仿真中同样出现（确定性 8bit 链路伪影），peeled spatial_corr=0.9986 全结构化 → 无噪声专项组件需求",
+    "SimpleGate 默认常开（exp39 8/9 退化安全，-32K，L2 +0.78）；本管线无三重 motion（S5 -0.86 场景）→ 安全",
+    "单步均为 UNCERTAIN、无 Tier S 信号（block_boundary=1.0023 无 JPEG；unique_G=108 已被无压缩仿真 uG=152 证明该规则在本 regime 失效）→ Direct，不用 RandomCurric（含全局退化 contrast 时 Direct 更安全）"
+  ],
+  "rationale": "E6B setC blind_0020_setC 最佳拟合管线为 brightness_brighten_gamma_RGB:1 → blur_lens:4 → saturate_weaken_HSV:1 → contrast_weaken_scale:2，pair0 verify_signals 4/4 MATCH，但全部步骤 verdict=UNCERTAIN 且存在多项未决歧义（blur 严重度 lens4/5 之间、saturation 可能缺失、brightness 家族 shift/gamma 未定、unique_G 异常未解释）。按 finetune_strategy.md §七 信号门控：contrast 的 variance_ratio 虽为 Tier A 但被 saturation/brightness 假阳性检查污染且管线含 saturation（ColorPre 禁用场景）；FiLM-GCM 的结构化条件（motion/jpeg）不满足（结构化步骤是 lens blur）；OCAB 的 motion 条件不满足（anisotropy>1.7 但子类型判定为 lens）。因此采用 exp37 安全兜底：纯 Swin + SimpleGate + Direct 从头训练，lr=5e-4、EPOCH=2，与基线公平一致。"
+}

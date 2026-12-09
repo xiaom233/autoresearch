@@ -1,0 +1,66 @@
+{
+  "challenge_id": "blind_0005_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["noise_impulse", 5]],
+  "pipeline": [
+    {"function": "noise_impulse", "severity": 5, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 2,
+    "mode": "SIGNAL (含 noise 步骤, verify_signals 在 5 对 support 上验证; s&p 位置随 seed 失配, PSNR 不可作判据)",
+    "signal_reinterpretation": [
+      {
+        "signal": "step2_noise.estimated_severity=3",
+        "r0_treatment": "被 amount 指纹覆盖为 sev5",
+        "r1_reinterpretation": "工具误判信号: run_full_analysis 的 impulse severity 估计器只有 1/2/3 三档阈值 (zero_ratio>0.98→1, >0.94→2, else→3), 永远不输出 4/5, 不可用于 sev4/5 区分。按 x_distortion/noise.py 真实映射 amount=[0.01,0.03,0.05,0.07,0.10], 低饱和 clean 上 zero_ratio≈1-amount: 实测 pair1-4=0.9000/0.9002/0.9011/0.8999 → amount≈0.10=sev5; pair0=0.9138 系 clean 约 13.8% 像素已在 0/255 导致的替换重合 (R0 校准 sim impulse:5=0.9139 vs target 0.9138; pair1 sim 0.8998 vs 0.9000)",
+        "conclusion": "sev5 维持; 该估计器 miscalibrated, 不是独立证据"
+      },
+      {
+        "signal": "variance_ratio=1.4787, contrast_spread_ratio=1.273, mean_shift=8.0, saturation_chroma_ratio=2.5503, clipped_fraction=0.35",
+        "r0_treatment": "判为 impulse 方差污染的 global FP",
+        "r1_reinterpretation": "维持 FP 判定并找到更强证据: 同一组全局统计逐对内容依赖漂移 (R0 校准: pair1 mean_shift=0.3, pair4 mean_shift=-1.5; clipped_fraction pair0=0.35 vs pair1=0.10), 且模拟 impulse:5 精确复现 (pair0 var 1.4779 vs 1.4787, chroma 2.5488 vs 2.5503, clipped 0.3499 vs 0.35; pair1 clipped 0.1002 vs 0.1)。任何真实全局步骤会改变全部像素, 与残差 90.9-91.4% 比特不变不相容",
+        "conclusion": "噪声污染 FP, 排除 brightness/saturation/contrast"
+      },
+      {
+        "signal": "peeled_noise_check 残差 noise_prior: sigma=17.54, channel ratio=4.0 → 建议 gaussian_YCrCb",
+        "r0_treatment": "未单独记录",
+        "r1_reinterpretation": "伪信号: peeled 残差被编码为 residual+128 的 uint8 PNG, 稀疏 ±255 尖峰被裁剪并映射成半幅值, wavelet MAD 被放大; 同一残差的 §B 六项 rgb_ratio=1.1978<1.4 且 cross_ch_corr=0.0142, 排除 YCrCb; target 自身 wavelet sigma=0.0。因此不构成稠密高斯噪声证据",
+        "conclusion": "忽略; 该 sigma 是残差编码 artifact, 非加性噪声强度"
+      },
+      {
+        "signal": "§B extreme_pct=95.90%, vm_slope=5.867, var_slope=-4.7949, spatial_corr=0.3702",
+        "r0_treatment": "extreme_pct 被解释为 <=0 残差计入所致",
+        "r1_reinterpretation": "复跑 §B 数值逐项复现 (95.90/0.9089/5.867/-4.7949/0.3702/1.1978/0.0142)。SKILL 已知 FP 规则 (extreme>50%+sigma<5 → 疑 JPEG/blur artifact) 不适用: 无 JPEG (block_boundary=1.0074, dct_zero_ratio=0.0124, unique_G ratio=1.0041) 且无 blur (spectral_slope target -0.6103 vs clean -0.6165=ratio 0.990, FFT anisotropy=0.00, PCA=0.0); extreme_pct 被 90.89% 零残差 (res<=0) 抬高, 实质支持逐元素 s&p 替换。vm_slope 由稀疏脉冲的残差-内容耦合驱动 (speckle 为稠密乘性噪声, 与 91% 比特不变矛盾); var_slope<0 排除 Poisson",
+        "conclusion": "IMPULSE 维持, 六项数值与 R0 完全一致"
+      },
+      {
+        "signal": "noise_prior_sigma=0.0 (target 自身)",
+        "r0_treatment": "稀疏脉冲导致 wavelet 假零",
+        "r1_reinterpretation": "确认: 90.9% 残差元素比特级为 0 使 wavelet MAD 归零; sigma=0.0 不表示无噪声, 而是非高斯稀疏噪声",
+        "conclusion": "与 impulse 一致"
+      }
+    ],
+    "candidate_validation": {
+      "budget": "3 candidates × 5 support pairs = 15 test_candidate calls (上限 15)",
+      "C1_noise_impulse_5": {
+        "role": "R0 参照复验",
+        "support": {"pair0": "MATCH", "pair1": "MATCH", "pair2": "MATCH", "pair3": "MATCH", "pair4": "MATCH"},
+        "summary": "5/5 MATCH (noise:sigma + noise:clean_residual 全匹配)"
+      },
+      "C2_noise_impulse_4": {
+        "role": "severity 边界假设 (amount=0.07 → 预期 zero_ratio≈0.93)",
+        "support": {"pair0": "WEAK (sigma diff 40%)", "pair1": "WEAK (33%)", "pair2": "WEAK (27%)", "pair3": "MATCH", "pair4": "WEAK (37%)"},
+        "summary": "1/5 MATCH, 4/5 WEAK; 且 amount 指纹要求 zero_ratio≈0.93 与实测 0.900/0.9138 差约 3 个百分点 → 拒绝"
+      },
+      "C3_noise_gaussian_RGB_5": {
+        "role": "跨族对照 (把 peeled noise_prior YCrCb 伪信号误读为稠密噪声的最强替代)",
+        "support": {"pair0": "WEAK (sigma diff 1147%)", "pair1": "WEAK (2467%)", "pair2": "WEAK (446%)", "pair3": "WEAK (929%)", "pair4": "WEAK (879%)"},
+        "summary": "0/5 MATCH; 稠密 gaussian 会改变 >99% 像素, 与残差 91% 比特不变不相容 → 拒绝"
+      }
+    },
+    "rationale": "R1 信号重释未发现被忽略的真实退化: 全局信号为脉冲方差污染 FP (逐对漂移且被模拟精确复现), peeled 残差 noise_prior sigma=17.5/YCrCb 为残差编码 artifact, 工具 severity 估计器 miscalibrated (只输出 1/2/3)。3 个候选 5 对验证: impulse:5 5/5 MATCH 优于 impulse:4 (1/5) 与 gaussian_RGB:5 (0/5), 且真值 amount=0.10=sev5 由 zero_ratio≈0.90 指纹确定性锁定。R0 support PSNR 42.8 dB 与管线一致。无候选实现 WEAK→PARTIAL/MATCH 的改善, 决策 NO_CHANGE; 噪声步骤按 SKILL 标 UNCERTAIN。"
+  }
+}

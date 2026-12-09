@@ -1,0 +1,66 @@
+{
+  "challenge_id": "blind_0023_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_glass", 5], ["contrast_weaken_scale", 1], ["compression_jpeg", 4]],
+  "pipeline": [
+    {"function": "blur_glass", "severity": 5, "verdict": "UNCERTAIN"},
+    {"function": "contrast_weaken_scale", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "compression_jpeg", "severity": 4, "verdict": "LIKELY"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 5}, {"function": "contrast_weaken_scale", "severity": 1}, {"function": "compression_jpeg", "severity": 4}],
+      "psnr": 24.25,
+      "stats": {"pair0_ci": "7/10"},
+      "function_family": "cross-family deterministic blur alternative (R1 实测, 低于基线 0.27dB -> 排除)"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 5}, {"function": "contrast_weaken_scale", "severity": 1}, {"function": "compression_jpeg", "severity": 4}],
+      "psnr": 24.18,
+      "stats": {"pair0_ci": "6/10"},
+      "function_family": "cross-family deterministic blur alternative (R1 实测, 低于基线 0.34dB -> 排除)"
+    },
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 5}, {"function": "contrast_weaken_scale", "severity": 1}, {"function": "compression_jpeg", "severity": 3}],
+      "psnr": 24.76,
+      "stats": {"pair0_ci": "7/10", "block_boundary_err": "11%"},
+      "function_family": "same-family JPEG severity alternative (R0 数据; jpeg4 block CI 误差更小 1-7%)"
+    },
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 4}, {"function": "contrast_weaken_scale", "severity": 1}, {"function": "compression_jpeg", "severity": 3}],
+      "psnr": 24.69,
+      "stats": {"pair0_ci": "6/10", "note": "glass sev4 与 sev5 持平 (R0 sev 扫描), severity 容差 4-5"},
+      "function_family": "same-family blur severity alternative"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "ci_pass_rate": "7/10",
+    "mode": "PSNR (sigma=0.74 < 2)",
+    "change_criterion": ">40 dB 或较上一轮 +2 dB; 新候选最佳 24.25 < R0 基线 24.50/24.52 -> 无候选达标 -> NO_CHANGE",
+    "signal_reinterpretation_summary": [
+      "full_analysis_R1 复跑 pair0 与 R0 完全一致 (block_boundary=5.1769, glass_score=1.5835, variance_ratio=0.589, sigma=0.74) -> 确定性信号稳定, 重释集中于 R0 解读边界",
+      "blur 重释: glass_score=1.5835 可能为 Hybrid DT FP(glass); 确定性候选 gaussian:5=24.18dB / lens:5=24.25dB 均 <40dB 且低于 glass 基线 24.52 (-0.34/-0.27) -> 排除确定性 blur, 确认 glass (随机 shuffle 使 PSNR 上限 ~25dB)",
+      "FP_blur_risk 控制: 去 blur [contrast1+jpeg4]=22.11dB (-2.41dB vs 基线) -> blur 真实且必要",
+      "JPEG 边界: block_boundary=5.177 极高, R0 未测 sev5; 实测 jpeg:5=23.91dB + block_boundary 过冲 -29% (sim 过块) -> sev4 正确",
+      "contrast: variance_ratio=0.589 + spread_ratio=0.7974 + mean_shift=+8.9; R0 同条件对照 sev1 > sev2 (+1.29dB) 且去 contrast -1.51dB -> sev1 维持; brightness_detected_raw=false, 无需改判",
+      "noise: direct sigma=0.74 / peeled 1.73 < 2; §B extreme_pct=43.7% 为已知 glass shuffle/JPEG 残差 FP; 且 3 步预算已满 (blur+contrast+jpeg) -> NO_NOISE 维持"
+    ],
+    "r1_measurements_pair0": {
+      "baseline_R0_pipeline_rerun": {"pipeline": "blur_glass:5,contrast_weaken_scale:1,compression_jpeg:4", "psnr": 24.52, "ci": "7/10", "note": "R0 pair0=24.50 (R7), 随机方差 ~0.02dB"},
+      "candidates": {
+        "blur_lens:5,contrast_weaken_scale:1,compression_jpeg:4": {"psnr": 24.25, "ci": "7/10"},
+        "blur_gaussian:5,contrast_weaken_scale:1,compression_jpeg:4": {"psnr": 24.18, "ci": "6/10"},
+        "blur_glass:5,contrast_weaken_scale:1,compression_jpeg:5": {"psnr": 23.91, "ci": "4/10", "note": "block_boundary 过冲 29%"},
+        "contrast_weaken_scale:1,compression_jpeg:4": {"psnr": 22.11, "ci": "6/10"}
+      }
+    },
+    "support_5pairs": {
+      "note": "NO_CHANGE -> 沿用 R0 pipeline; R0 5 对 support PSNR: pair0=24.50 (R7, R1 复核 24.52), pair1=25.46, pair2=25.18, pair3=23.50, pair4=25.36 (mean 24.80, min 23.50), CI 7/7/8/6/7",
+      "r0_trained_support_psnr": 21.14
+    },
+    "rationale": "R1 信号重释未发现被忽略/误判的新退化: 全部 4 个新候选 (lens:5 / gaussian:5 / jpeg:5 / 去 blur 控制) 在 pair0 均低于 R0 基线 (24.52dB), 最佳 24.25dB 差距 -0.27dB, 远未达 CHANGE 判据 (+2dB 或 >40dB). 确定性对照 <40dB 确认 blur 非确定性 (glass); 控制组确认 blur/contrast/jpeg 三步均真实必要; jpeg sev5 过块排除. R0 pipeline 维持, UNCERTAIN 源于 glass 随机 shuffle 的内在不可精确性."
+  }
+}

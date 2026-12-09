@@ -1,0 +1,31 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "blur: blur_pca_ratio=3.3 (motion, 0%FP), gm_ratio=0.348, spectral_slope_ratio=1.404 → motion 类型置信；但 residual_anisotropy=1.504 < 1.7，OCAB 的 Tier A 门控 (anisotropy>1.7) 未触发 → 不用 OCAB",
+    "compression: block_boundary=2.867 (Tier S, 0%FP) + dct_zero_ratio=0.861 确认 JPEG；severity=3 (同管线模拟 bb=2.814 vs target 2.867 差 1.8%，jpeg:1 模拟 bb=1.926 差 33%，CI 10/10) — 无额外架构组件需求",
+    "step4_global: NO_GLOBAL, variance_ratio=0.8885 但 contrast_from_variance=false 且 blur-only 模拟图复现 0.884-0.889 → 方差下降来自 motion blur 而非 contrast；FiLM-GCM (需 contrast+结构化) 与 ColorPre (需 contrast Tier A) 均不触发",
+    "noise: noise_prior sigma=1.24 < 2, GAUSSIAN_YCrCb 为 blur/JPEG 假阳性 (无噪声模拟图复现同一判定) → 无噪声步骤，不引入噪声相关处理",
+    "pipeline 为不含 contrast 的两步确定性退化，按 E6-B 指令默认 Direct + 纯 Swin + SimpleGate"
+  ],
+  "rationale": "两步确定性退化 blur_motion:5 → compression_jpeg:3。motion 信号强但 residual_anisotropy=1.50 未达 OCAB 要求的 >1.7；无 contrast（variance_ratio 偏差可由 blur 解释）故不启用 FiLM-GCM/ColorPre；无噪声、无全局退化。采用纯 Swin + SimpleGate + Direct 安全默认配置。"
+}

@@ -1,0 +1,1170 @@
+{
+  "challenge_id": "blind_0009_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION (block_boundary=0.9991, unique_G=256, dct_zero=0.0154; 0%FP signal -> skip JPEG)",
+      "blur": "BLUR_UNLIKELY (spectral_slope_target=-1.0886 vs clean=-1.1183, ratio=0.973<1.08; FFT anisotropy=0.00; gm_ratio=32.1 noise-destroyed)",
+      "noise": "sigma_prior=33.85 very strong; spatial_corr=0.0118 (no SC), cross_ch_corr=0.3154, residual_intensity_corr=0.1733 (gamma-suspect); type GAUSSIAN_YCrCb low confidence",
+      "global": "mean_shift=-25.9 (norm -0.1016), variance_ratio=2.6144, chroma_ratio=11.61, clipped_fraction=0.4029; brightness darken + saturation strengthen suspected; contrast flagged only as clipping/saturation artifact"
+    },
+    "mode": "SIGNAL (sigma=33.85)",
+    "visual_notes": "Degraded: heavy granular noise, overall darker, background tinted yellow-green-beige, halo shifted gold->vivid orange, robe green-gray->red-brown. Hue shift suggests YCrCb saturation scaling (Cr/Cb clipping) over pure HSV saturation."
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "noise_6step_check": {
+    "peel_pipeline": "saturate_strengthen_YCrCb:5 (deterministic part only)",
+    "extreme_pct": 58.6,
+    "zero_ratio": 0.1834,
+    "vm_slope": -1.9292,
+    "var_slope": 2.9119,
+    "spatial_corr": 0.3934,
+    "rgb_ratio": 1.5765,
+    "ch_stds_peeled": "R=70.3 G=55.5 B=87.6",
+    "cross_ch_corr": 0.5857,
+    "noise_prior_sigma_peeled": 22.98,
+    "wavelet_channel_sigma_ratio": 1.5,
+    "diagnosis": "Peeled residual is contaminated by the sat(clean+noise)-sat(clean) clipping nonlinearity (extreme_pct/var_slope/spatial_corr inflated; known artifact of strong chroma clipping), so the 6-step table alone is not decisive. Type call relies on: (a) wavelet channel sigma ratio 1.5 > 1.4 -> YCrCb; (b) post-saturation simulations: noise_gaussian_YCrCb:5 matches target sigma on p0/p1 (30.9/33.9, 26.6/25.7) and yields PARTIAL on p1/p2/p3, while speckle5 (sigma 26.7, mean -39.2) and poisson5 (sigma 20.9) both under-match sigma/chroma. Final: noise_gaussian_YCrCb sev5, verdict UNCERTAIN (noise seed mismatch; never LIKELY per protocol)."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2,brightness_darken_shfit_HSV:1,saturate_strengthen_YCrCb:5",
+        "thinking": "R1 coverage: noise=RGB sev2 baseline (sigma_prior 33.85, spatial_corr low); brightness_darken_shfit_HSV:1 (-0.1*255=-25.5 matches mean_shift -25.9); saturation from chroma_ratio=11.6 + hue shifts (gold->orange, bg blue-deficit) -> YCrCb scaling; order noise->brightness->saturate (ISP last)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=48%)",
+          "global:mean_shift (diff=0.1084)",
+          "global:variance_ratio (diff=76%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2,brightness_darken_shfit_HSV:1,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5",
+        "thinking": "R2 decomposition: isolate saturation component. T1 (satYCrCb5+RGBnoise2+darken1) overshot mean(-53.6 vs -25.9), var(3.85 vs 2.61), chroma(15.7 vs 11.6). Measure satYCrCb:5 alone mean-shift side effect"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0134)",
+          "global:variance_ratio (diff=52%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4",
+        "thinking": "R2 decomposition: satYCrCb sev5 alone mean=-22.5 close to target -25.9; sev5 is max so check sev4 (c=8) for mean/variance/chroma calibration"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0703)",
+          "global:variance_ratio (diff=71%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R2 decomposition: HSV variant control for saturation math (S*64 clip vs YCrCb Cr/Cb*16). Check mean_shift/variance/chroma"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.3340)",
+          "global:variance_ratio (diff=35%)"
+        ],
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:5",
+        "thinking": "R3: peeled residual channel sigma ratio 1.5>1.4 -> YCrCb noise; test YCrCb sev2 (luma 15.3, chroma 22.2) before YCrCb sat sev5; generator order noise(prio0)->sat(prio2)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=65%)",
+          "global:mean_shift (diff=0.0748)",
+          "global:variance_ratio (diff=76%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:1,saturate_strengthen_YCrCb:5",
+        "thinking": "R3 severity scan: YCrCb2 overshot sigma(55.6)/var(3.84)/mean(-45); YCrCb1 halves chroma sigma 22.2->12.75, sat amplification should land near target sigma 33.85"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=35%)",
+          "global:mean_shift (diff=0.0578)",
+          "global:variance_ratio (diff=56%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:1,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2,saturate_strengthen_YCrCb:5",
+        "thinking": "R3: T1 minus darken to isolate noise-severity effect (RGB2 with sat, no brightness). Cross-check against YCrCb1 hypothesis"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=47%)",
+          "global:mean_shift (diff=0.0650)",
+          "global:variance_ratio (diff=64%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:3,saturate_strengthen_YCrCb:4",
+        "thinking": "R4: sat5+any noise overshoots (mean<=-40 vs -25.9); try sat sev4 (c=8) with RGB sev3 sigma 38.25 to reach target mean -25.9/var 2.61 via weaker amplification"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=39%)",
+          "global:mean_shift (diff=0.0403)",
+          "global:variance_ratio (diff=50%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:3,saturate_strengthen_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:4",
+        "thinking": "R4: sat sev4 + YCrCb2 (chroma-focused noise) alternative; compare cross-channel/chroma profile vs RGB3+sat4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=36%)",
+          "global:mean_shift (diff=0.0424)",
+          "global:variance_ratio (diff=47%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_RGB:2",
+        "thinking": "R4 order test: noise-before-sat always pushes mean<=-40 (amplified clipping), target only -25.9; test sat->noise order where zero-mean noise leaves mean at sat-only -22.5 and sigma stays natural"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=69%)",
+          "global:variance_ratio (diff=56%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:3",
+        "thinking": "R4 order test variant: sat->YCrCb noise sev3 (chroma sigma 0.07*255*1.9=33.9 matches target sigma_prior 33.85)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=43%)",
+          "global:mean_shift (diff=0.0071)",
+          "global:variance_ratio (diff=43%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "thinking": "R5 severity scan: sat->YCrCb3 gave sigma 19.1 (need 33.85), clipping suppresses effective sigma; YCrCb5 chroma sigma 0.09*255*2.8=64.3 max amplification"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0293)",
+          "global:variance_ratio (diff=8%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_RGB:5",
+        "thinking": "R5 severity scan: RGB5 sigma 63.75 after sat; clipping at saturated pixels suppresses effective sigma toward target 33.85; compare RGB vs YCrCb chroma profile"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=28%)",
+          "global:mean_shift (diff=0.0181)",
+          "global:variance_ratio (diff=32%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_RGB:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_speckle:1",
+        "thinking": "R5 type coverage: target residual_intensity_corr=+0.173 (positive); sat->gaussian sims negative. Speckle is multiplicative -> positive ric; c=0.14 on darkened image ~sigma 25-30"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=70%)",
+          "global:mean_shift (diff=0.0052)",
+          "global:variance_ratio (diff=55%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_poisson:2",
+        "thinking": "R5 type coverage: poisson variance proportional to intensity -> positive ric; c=60 (sev2) sigma sqrt(0.75/60)=0.112 (~28) on bright background"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=69%)",
+          "global:variance_ratio (diff=52%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_poisson:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R6 gap fill: sat5->YCrCb5 overshoots mean(-33.4); sat4 (c=8) less clipping/darkening, noise YCrCb5 after -> intermediate profile between t9 and t12 clusters"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0126)",
+          "global:variance_ratio (diff=21%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "thinking": "Support pair1 validation of t12 model (sat5->YCrCb5): pair1 target sigma=25.7 mean=-6.3 var=4.34 (content-dependent saturation); check sim agreement"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0195)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "Support pair1 validation of t16 model (sat4->YCrCb5): pair1 target var=4.34 (higher than pair0); sat4 keeps more pixels unclipped so chroma noise passes stronger"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0196)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_speckle:5",
+        "thinking": "R6: speckle sev5 (c=0.42) after sat5; multiplicative on saturated pixels, positive ric expected; check if sigma reaches 33.85 without excessive mean darkening"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=21%)",
+          "global:mean_shift (diff=0.0520)",
+          "global:variance_ratio (diff=13%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_speckle:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_poisson:5",
+        "thinking": "R6: poisson sev5 (c=15) after sat5; signal-dependent noise with positive ric profile; check sigma/mean tradeoff vs speckle5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=38%)",
+          "global:mean_shift (diff=0.0241)",
+          "global:variance_ratio (diff=35%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "thinking": "Support pair2 (Colosseum: vivid sky/stone saturation + grain) validation of final model sat5->YCrCb5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0139)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "thinking": "Support pair3 (bowls: vivid colors + grain) validation of final model sat5->YCrCb5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0093)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "thinking": "Support pair4 validation of final model sat5->YCrCb5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=25%)",
+          "global:mean_shift (diff=0.0713)",
+          "global:variance_ratio (diff=17%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "Pair4 severity discrimination: sat5->YCrCb5 sim ran 18 darker than target (-37.4 vs -19.2); sat4 variant check if weaker saturation reduces darkening while keeping sigma/variance"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)",
+          "global:mean_shift (diff=0.0436)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:1,saturate_strengthen_YCrCb:4",
+        "thinking": "R1-A 顺序/严重度网格缺口: 生成器强制 noise(prio0)->sat(prio2); R0 仅测 YCrCb1->sat5 (t6: sigma45.6/mean-40.7 过冲) 和 YCrCb2->sat4 (t9: sigma46.0/-36.7), 未测最弱单元 YCrCb1->sat4; sat4 放大减半(16->8)+sat暗化减弱(-22.5->-8.0), 预测 sigma/mean 向 target(33.85/-25.9) 收敛"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0089)",
+          "global:variance_ratio (diff=11%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:1,saturate_strengthen_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "thinking": "R1-B contrast 被误判为 FP: target contrast_spread_ratio=1.2545 vs sat5->YCrCb5 模拟 1.1909; clipped 0.4029 vs 0.3228 (+25%); var 2.614 vs 2.481 (+5%); full_analysis contrast_detected_raw=true 但被 clipping/saturation FP 检查否决 -> 重新引入轻度 contrast_scale:1(c=1.4); 起始 sat4 (t16 mean -22.7 比 sat5 -33.4 更近 target -25.9)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=13%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "thinking": "R1-B pair4 验证: B 在 p0 由 WEAK 升 PARTIAL(mean 达标, var 13%); p4 target sigma 20.9/mean -19.2/var 1.875, R0 sat5->YCrCb5 sim sigma 26.1/mean -37.4; 检验 sat4+contrast 是否同时改善 mean 与 sigma"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=21%)",
+          "global:mean_shift (diff=0.0663)",
+          "global:variance_ratio (diff=21%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "thinking": "R1-B pair1 验证: p0 已 WEAK->PARTIAL; p1 target sigma 25.7/mean -6.3/var 4.34, R0 t17 sat5->YCrCb5 PARTIAL(3/4, mean diff 0.0195); 检查 contrast 引入后是否保持/改善"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0223)",
+          "global:variance_ratio (diff=12%)"
+        ],
+        "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:5",
+        "thinking": "R1-C gamma 假设: full_analysis residual_intensity_corr=+0.184/gamma_suspect=true (R0 从未测 gamma); 强度依赖变暗可解释 statue 中间调变暗(视觉), sat3(c=5) 只提供色相/饱和度, 避免 sat5 的过度 clipping 暗化; noise YCrCb5 保 sigma"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0133)",
+          "global:variance_ratio (diff=15%)"
+        ],
+        "pipeline": "brightness_darken_gamma_RGB:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R1-D contrast 顺序变体: 生成器 priority2 内 contrast/saturation 随机顺序; contrast 先作用于 clean 放大量化偏差->sat4 的 chroma clipping 增强(target darkening -25.9 比 sat4-after -22.7 更深, vector spread 1.2545 更高); 对照 B 的顺序差异"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=10%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R1-D pair4 验证: D 在 p0 PARTIAL(var 10%); p4 target sigma 20.9/mean -19.2/var 1.875; 检验 contrast->sat4->noise 是否修复 R0 的 mean darkening (-37.4/-30.3 vs -19.2)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=28%)",
+          "global:mean_shift (diff=0.0560)",
+          "global:variance_ratio (diff=9%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R1-D pair1 验证: p1 target sigma 25.7/mean -6.3/var 4.34; R0 t17 sat5->YCrCb5 PARTIAL(mean 0.0195); B(contrast-after) 在 p1 退化 WEAK(0.0223); 检查 contrast-before 顺序是否改善 mean"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0221)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 33,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R1-D pair2 验证: D 在 p0/p1 PARTIAL; p2 (Colosseum) 与 p3 为 R0 primary 的 PARTIAL 对; 检验 D 是否保持多数信号匹配"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0180)",
+          "global:variance_ratio (diff=10%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 34,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "thinking": "R1-D pair3 完成 5 对验证: D 目前 p0 PARTIAL/p1 PARTIAL/p2 WEAK/p4 WEAK; p3 为 R0 primary PARTIAL 对, 检验 D 是否保持"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0075)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 35,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,saturate_strengthen_YCrCb:5",
+        "thinking": "R1-E 生成的 priority 顺序+RGB 噪声: R0 未测 RGB1->sat5 网格单元; t7 RGB2->sat5 sigma 49.7/mean -42.5, RGB1 半强度预计 sigma~35 (近 target 33.85) 且 RGB 噪声无 YCrCb-chroma 额外暗化; 检验 mean/var"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0396)",
+          "global:variance_ratio (diff=34%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1,saturate_strengthen_YCrCb:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 36,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "thinking": "R1-F p4 轻量假设: p4 target mean -19.2/sigma 20.9 显著轻于所有 noise5 模拟(-30~-37/26); D 在 p4 仅 sigma 28%/mean 0.056 失败 -> 降 sat4->3(c=8->5) + noise5->4 同步降低暗化与 sigma; contrast 保 var(1.875)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0131)",
+          "global:variance_ratio (diff=14%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 37,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "thinking": "R1-F pair2 验证: F 在 p4 修复 sigma/mean 但 var 14% 仍 WEAK; p2 在 D 下为 WEAK(mean 0.0180/var 10%), 检验轻量 3 步是否改善 p2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0166)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 38,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "thinking": "R1-F pair1 验证: F 目前 p2 PARTIAL, p4 WEAK(2/4, sigma+mean 大幅改善); p1 target sigma 25.7/mean -6.3/var 4.34"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0176)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 39,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "thinking": "R1-F pair3 验证: F 在 p1/p2 PARTIAL, p4 接近(sigma 匹配/mean 0.0131); p3 为 R0 primary PARTIAL 对, 完成轻量 3 步的最后验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)",
+          "global:mean_shift (diff=0.0331)",
+          "global:variance_ratio (diff=21%)"
+        ],
+        "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "SIGNAL mode (sigma=33.85>2): PSNR/CI not computed by design; entries below are signal-verdict rankings. 'verdict' is verify_signals verdict; matched/mismatched from test_candidate.",
+      "ranking": [
+        {
+          "round": 12,
+          "pair": 0,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:sigma(9%)",
+            "noise:clean_residual"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0293)",
+            "global:variance_ratio(8%)"
+          ],
+          "metrics": {
+            "sigma_t": 33.85,
+            "sigma_s": 30.89,
+            "mean_t": -25.9,
+            "mean_s": -33.4,
+            "var_t": 2.614,
+            "var_s": 2.481,
+            "chroma_t": 11.61,
+            "chroma_s": 10.49
+          }
+        },
+        {
+          "round": 16,
+          "pair": 0,
+          "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:sigma",
+            "noise:clean_residual"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0126)",
+            "global:variance_ratio(21%)"
+          ],
+          "metrics": {
+            "sigma_s": 30.02,
+            "mean_s": -22.7,
+            "var_s": 2.268,
+            "chroma_s": 10.08
+          }
+        },
+        {
+          "round": 19,
+          "pair": 0,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_speckle:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:clean_residual"
+          ],
+          "mismatched": [
+            "noise:sigma(21%)",
+            "global:mean_shift(0.0520)",
+            "global:variance_ratio(13%)"
+          ],
+          "metrics": {
+            "sigma_s": 26.69,
+            "mean_s": -39.2,
+            "var_s": 2.402
+          }
+        },
+        {
+          "round": 20,
+          "pair": 0,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_poisson:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:clean_residual"
+          ],
+          "mismatched": [
+            "noise:sigma(38%)",
+            "global:mean_shift(0.0241)",
+            "global:variance_ratio(35%)"
+          ],
+          "metrics": {
+            "sigma_s": 20.88,
+            "mean_s": -32.1,
+            "var_s": 2.043
+          }
+        },
+        {
+          "round": 17,
+          "pair": 1,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+          "verdict": "PARTIAL",
+          "matched": [
+            "noise:sigma(3%)",
+            "noise:clean_residual",
+            "global:variance_ratio(6%)"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0195)"
+          ],
+          "metrics": {
+            "sigma_t": 25.7,
+            "sigma_s": 26.56,
+            "var_t": 4.339,
+            "var_s": 4.594,
+            "chroma_t": 3.854,
+            "chroma_s": 3.863,
+            "clipped_t": 0.373,
+            "clipped_s": 0.401
+          }
+        },
+        {
+          "round": 18,
+          "pair": 1,
+          "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+          "verdict": "PARTIAL",
+          "matched": [
+            "noise:sigma",
+            "noise:clean_residual",
+            "global:variance_ratio"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0196)"
+          ],
+          "metrics": {
+            "sigma_s": 27.43,
+            "var_s": 4.41,
+            "chroma_s": 3.814,
+            "clipped_s": 0.378
+          }
+        },
+        {
+          "round": 21,
+          "pair": 2,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+          "verdict": "PARTIAL",
+          "matched": [
+            "noise:sigma",
+            "noise:clean_residual",
+            "global:variance_ratio"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0139)"
+          ]
+        },
+        {
+          "round": 22,
+          "pair": 3,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+          "verdict": "PARTIAL",
+          "matched": [
+            "noise:sigma",
+            "noise:clean_residual",
+            "global:variance_ratio"
+          ],
+          "mismatched": [
+            "global:mean_shift(0.0093)"
+          ]
+        },
+        {
+          "round": 23,
+          "pair": 4,
+          "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:clean_residual"
+          ],
+          "mismatched": [
+            "noise:sigma(25%)",
+            "global:mean_shift(0.0713)",
+            "global:variance_ratio(17%)"
+          ],
+          "metrics": {
+            "sigma_t": 20.9,
+            "sigma_s": 26.1,
+            "mean_t": -19.2,
+            "mean_s": -37.4,
+            "var_t": 1.875,
+            "var_s": 2.026
+          }
+        },
+        {
+          "round": 24,
+          "pair": 4,
+          "pipeline": "saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5",
+          "verdict": "WEAK",
+          "matched": [
+            "noise:clean_residual",
+            "global:variance_ratio"
+          ],
+          "mismatched": [
+            "noise:sigma(29%)",
+            "global:mean_shift(0.0436)"
+          ],
+          "metrics": {
+            "sigma_s": 26.9,
+            "mean_s": -30.3,
+            "var_s": 1.881
+          }
+        }
+      ]
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "saturate_strengthen_YCrCb",
+        "severity": 5,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "noise_gaussian_YCrCb",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "2-step deterministic+noise pipeline. (1) No compression (block_boundary=0.9991, unique_G=256, 0%FP). (2) No blur (spectral_slope_ratio=0.973<1.08, FFT anisotropy=0.00; gm_ratio=32 is noise-destroyed). (3) Saturation family locked to YCrCb, not HSV: satYCrCb:5 alone mean=-22.5 vs target -25.9 with consistent hue-shift character (halo gold->orange-red, bg blue-deficit), while satHSV:5 gives mean=-111. (4) Order saturation->noise, not generator-default noise-first: sat-only peel leaves structured residual std=81.6 (extreme 58.6%, spatial_corr 0.39) whereas sat->YCrCb5 residual passes clean_residual on all 5 pairs; every noise-before-sat variant overshoots (sigma 45-56, var 3.4-3.9, mean -36..-54 on p0). (5) Noise type gaussian_YCrCb: peeled wavelet channel sigma ratio 1.5>1.4; YCrCb5 beats RGB5/speckle5/poisson5 on sigma+chroma+variance matching. Support validation: PARTIAL 3/4 on pairs 1,2,3; WEAK on pair0 (mean/var borderline) and pair4 (mean -37.4 vs -19.2, sigma +25%). Systematic sim-darkening (~5-18/255) on mean remains unexplained (possible library-version difference in noise/saturation clipping interplay), so overall UNCERTAIN; saturation severity 4 variant kept as alternative.",
+    "alternatives": [
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 4
+          },
+          {
+            "function": "noise_gaussian_YCrCb",
+            "severity": 5
+          }
+        ],
+        "evidence": "p0 WEAK (sigma OK, mean -22.7 closer, var -21%), p1 PARTIAL, p4 WEAK (var 1.881 vs 1.875 exact match); fallback if training PSNR prefers weaker saturation"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_YCrCb",
+            "severity": 5
+          },
+          {
+            "function": "noise_gaussian_RGB",
+            "severity": 5
+          }
+        ],
+        "evidence": "p0 sigma 24.2 vs 33.85, chroma 7.9 vs 11.6; cross-family backup only"
+      }
+    ],
+    "validation_summary": "p0 WEAK(2/4), p1 PARTIAL(3/4), p2 PARTIAL(3/4), p3 PARTIAL(3/4), p4 WEAK(1/4); all pairs: no compression/blur evidence, saturation+noise model reproduces variance/chroma/clipped/spread within 6-21%"
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN, R0 support PSNR=24.25 dB",
+    "signal_rerun": {
+      "full_analysis_R1": "pair0 重跑与 R0 一致: block_boundary=0.9991 (NO_COMPRESSION), spectral_slope_ratio=0.973 (NO_BLUR), noise_prior sigma=33.85 GAUSSIAN_YCrCb, global brightness_darken+SATURATION_strengthen; 仅 residual_intensity_corr 0.1733->0.1844 (gamma_suspect 仍 true)",
+      "peeled_noise_check": "sat4 peel: residual std 74.9, extreme 62.6%, vm 2.24, var 4.55, spatial 0.45, rgb_ratio 1.59, wavelet channel ratio 1.4 -> 剥离残差被饱和度 clipping 非线性污染, §B 非决定性, 类型仍依 wavelet channel ratio -> YCrCb"
+    },
+    "signal_reinterpretation": [
+      {"signal": "contrast_spread_ratio=1.2545 + clipped_fraction=0.4029 (target) vs 1.1909/0.3228 (sat5->YCrCb5 sim)", "reinterpretation": "full_analysis contrast_detected_raw=true 但被 contrast_from_clipping/contrast_from_saturation 两个 FP 检查否决; 模拟已含 saturation+clipping 却仍低 5%/25% -> contrast 可能被误判为 FP, 新增 contrast_strengthen_scale:1 假设 (B/D 候选)"},
+      {"signal": "residual_intensity_corr=+0.184 + gamma_suspect_from_noise=true", "reinterpretation": "R0 24 次测试从未测 gamma; full_analysis 推荐 gamma 替代; 目标 ric 为正而 sat->gaussian 模拟为负 (-0.108); 但 gamma1->sat3->noise5 (C) 在 p0 仅 WEAK (mean 0.0133/var 15%), 未改善 -> gamma 不作为主假设"},
+      {"signal": "p4 target sigma=20.9/mean=-19.2 vs sat5->YCrCb5 sim sigma 26.1/mean -37.4; p3 sigma 匹配而 p4 不匹配", "reinterpretation": "同管线对不同内容 sigma 响应不一致; noise5/sat5 在亮色块类内容 (p4 冰壁) 过暗过噪 -> 轻量 severe 假设 (F: sat3+noise4) 修复 p4 sigma (+28%->匹配) 和 mean (0.0560->0.0131), 但 p3 sigma 29% 退化"},
+      {"signal": "生成器 priority 顺序: noise(prio0) -> sat(prio2) vs R0 结论 sat->noise", "reinterpretation": "R0 网格缺口: YCrCb1->sat4 与 RGB1->sat5 未测; 补测 (A/E) 均未改善 (sigma 匹配但 mean/var 失败), 支持 GT 为 sat->noise 顺序或库版本差异"},
+      {"signal": "sat5->YCrCb5 模拟系统性过暗 (~5-18/255) 且 noise-before-sat 全部过冲 (sigma 45-56/mean -36~-54)", "reinterpretation": "整数 severity 无法同时满足 p0 sigma (33.85, 需 sat5+noise5) 与 mean (-25.9, 需 sat4 级) 及 p4 (sigma 20.9/mean -19.2, 需 noise4- 级); 判为库版本 saturation-clipping/noise 交互差异, 不可通过换函数解决"}
+    ],
+    "candidates": [
+      {"id": "A", "pipeline": "noise_gaussian_YCrCb:1,saturate_strengthen_YCrCb:4", "pairs": {"p0": "WEAK 2/4 (sigma+clean 匹配, mean 0.0089, var 11%)"}, "note": "顺序/严重度网格缺口; 无升级"},
+      {"id": "B", "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5", "pairs": {"p0": "PARTIAL 3/4 (sigma+clean+mean, var 13%)", "p1": "WEAK 2/4 (mean 0.0223/var 12%)", "p4": "WEAK 1/4 (sigma 21%/mean 0.0663/var 21%)"}, "note": "contrast-after; p0 升级但 p1 降级, p4 恶化"},
+      {"id": "C", "pipeline": "brightness_darken_gamma_RGB:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:5", "pairs": {"p0": "WEAK 2/4 (sigma+clean 匹配, mean 0.0133, var 15%)"}, "note": "gamma 假设; 无升级"},
+      {"id": "D", "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5", "pairs": {"p0": "PARTIAL 3/4 (sigma+clean+mean, var 10%)", "p1": "PARTIAL 3/4 (mean 0.0221)", "p2": "WEAK 2/4 (mean 0.0180/var 10%)", "p3": "PARTIAL 3/4 (mean 0.0075)", "p4": "WEAK 1/4 (sigma 28%/mean 0.0560/var 9%)"}, "note": "最佳挑战者; contrast-before 顺序; p0 升级对应 p2 降级, 总数 3/5"},
+      {"id": "E", "pipeline": "noise_gaussian_RGB:1,saturate_strengthen_YCrCb:5", "pairs": {"p0": "WEAK 2/4 (sigma+clean 匹配, mean 0.0396, var 34%)"}, "note": "RGB 噪声+生成器顺序; 无升级"},
+      {"id": "F", "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4", "pairs": {"p1": "PARTIAL 3/4 (mean 0.0176)", "p2": "PARTIAL 3/4 (mean 0.0166)", "p3": "WEAK 1/4 (sigma 29%/mean 0.0331/var 21%)", "p4": "WEAK 2/4 (sigma 匹配, mean 0.0131, var 14%)", "p0": "未测"}, "note": "轻量 severity; p4 子分数大幅修复但 p3 退化"}
+    ],
+    "support_validation": {
+      "r0_primary": "sat5->YCrCb5: p0 W(2/4), p1 P(3/4), p2 P(3/4), p3 P(3/4), p4 W(1/4) = 3/5 PARTIAL",
+      "best_challenger_D": "p0 P, p1 P, p2 W, p3 P, p4 W = 3/5 PARTIAL (p0 WEAK->PARTIAL 升级, p2 PARTIAL->WEAK 降级)",
+      "lighter_F": "p1 P, p2 P, p3 W, p4 W(2/4) = 2/4 PARTIAL; p4 sigma/mean 显著修复但非多数改善",
+      "gate_check": "无候选达成'多数 support 对由 WEAK->PARTIAL/MATCH' (R0 5 对中仅 2 对 WEAK, 均未被同一候选同时修复)"
+    },
+    "candidate_ranking": [
+      {"rank": 1, "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:4,noise_gaussian_YCrCb:5", "reason": "p0 WEAK->PARTIAL (mean 修复), p1/p3 PARTIAL 保持; p2 轻微降级 (2/4); p4 1/4"},
+      {"rank": 2, "pipeline": "contrast_strengthen_scale:1,saturate_strengthen_YCrCb:3,noise_gaussian_YCrCb:4", "reason": "p4 sigma 修复 (28%->匹配) + mean 0.0560->0.0131, p1/p2 PARTIAL; p3 sigma 29% 退化"},
+      {"rank": 3, "pipeline": "saturate_strengthen_YCrCb:4,contrast_strengthen_scale:1,noise_gaussian_YCrCb:5", "reason": "p0 PARTIAL 但 p1/p4 WEAK, 1/3"},
+      {"rank": 4, "pipeline": "saturate_strengthen_YCrCb:5,noise_gaussian_YCrCb:5 (R0 primary)", "reason": "3/5 PARTIAL, p0/p4 WEAK; 但为当前最优可训练管线"}
+    ],
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": "saturate_strengthen_YCrCb:5 -> noise_gaussian_YCrCb:5",
+      "rationale": "6 个新候选 (15 次 signal 验证) 均未达 gate: 唯一 p0 升级 (D) 伴随 p2 降级, PARTIAL 总数不变 (3/5); 轻量 F 修复 p4 子分数但 p3 退化。系统性模拟过暗与 p0/p4 sigma 矛盾无法由整数 severity/gamma/顺序解释, 判为库版本 clipping/噪声交互差异。维持 R0 管线; D/F 记录为 alternatives 供训练 PSNR 仲裁。",
+      "test_candidate_calls": 15
+    }
+  }
+}

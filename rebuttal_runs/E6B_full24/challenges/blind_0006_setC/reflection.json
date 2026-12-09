@@ -1,0 +1,629 @@
+{
+  "challenge_id": "blind_0006_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED: block_boundary=1.166 (0%FP, >1.05=JPEG), dct_zero_ratio=0.5495, unique_G=256 (not quantized away)",
+      "blur": "BLUR_UNLIKELY: gm_ratio=0.912 (noise-destroyed), spectral_slope_target=-0.9793 vs clean=-0.9794 (ratio 0.9999, noise-robust signal says no blur); test 1 mild gaussian as control per should_still_test",
+      "noise": "GAUSSIAN_YCrCb (low confidence): noise_prior_sigma=4.32 (~sev3), cross_channel_corr=0.6563, spatial_corr=0.0567, residual_intensity_corr=0.2754 (gamma_suspect=True)",
+      "global": "SATURATION_weaken_sev3: saturation_chroma_ratio=0.8245 (raw detected), variance_ratio=0.9547 (contrast not raw-detected, spread_ratio=0.9718), mean_shift=-0.0 (brightness ruled out), saturation_from_noise FP check=False"
+    },
+    "suspected": [
+      "compression_jpeg",
+      "noise_gaussian_YCrCb_or_RGB",
+      "saturate_weaken_HSV/YCrCb"
+    ],
+    "ruled_out": [
+      "brightness (mean_shift=-0.0)",
+      "contrast_weaken (spread_ratio=0.9718 near 1.0; variance_ratio=0.955 may come from saturation/noise)",
+      "motion/lens/glass blur (anisotropy=0, radial/pca unavailable/low)"
+    ],
+    "mode": "SIGNAL (sigma=4.32, PSNR unreliable for noise; deterministic steps verified via block_boundary/spectral_slope/variance signals)",
+    "order_plan": "peel compression -> confirm global(saturation) -> peeled_noise_check for noise type/severity -> final combined signal verify; physical order candidates: noise -> (blur) -> saturation -> jpeg or noise -> (blur) -> jpeg -> saturation"
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "block_boundary=1.166 (>1.05, 0%FP JPEG confirmed); dct_zero_ratio=0.5495; middle severity guess, verify bb diff relative <5% under noise"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:1,compression_jpeg:2",
+        "thinking": "global signal saturation_chroma_ratio=0.8245 (mild, 17.5% chroma reduction) contradicts sev3 proposal; JPEG chroma subsampling also lowers chroma ratio, so start mildest HSV sev1 (S*0.7) before JPEG (ISP then storage order); verify variance_ratio=0.9547 within 8% of |vr-1| and bb"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0189)",
+          "global:variance_ratio (diff=35%)"
+        ],
+        "pipeline": "saturate_weaken_HSV:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "sev2 simulated profile bb=1.2544 vs target 1.1656 (7.6% near-limit), dct_zero sim 0.5782 vs target 0.5495; noise expected to attenuate bb and lower dct_zero, but direction check needs jpeg:1 profile; sat_chroma sim 0.8164~target 0.8245 confirmed JPEG not saturation"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "IDENTITY CHECK (not candidate ranking): jpeg:1-only simulation reproduces every deterministic signal exactly (bb 1.1656, dct_zero 0.5495, sat_chroma 0.8245, var_ratio 0.9547, gm 0.9119, slope -0.9793, sigma_prior 4.32); sigma=4.32 is JPEG quantization artifact not stochastic noise (identical in noise-free sim); PSNR here verifies pixel-level reproduction to lift the sigma>2 gate"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair1 cross-check of final candidate compression_jpeg:1 (pair0 was pixel-identical, PSNR=inf); verify bb signal on independent content"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair2 cross-check of final candidate compression_jpeg:1; verify bb signal on independent content"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair3 cross-check of final candidate compression_jpeg:1; verify bb signal on independent content"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair4 cross-check of final candidate compression_jpeg:1; verify bb signal on independent content"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair1 PSNR identity check: confirm jpeg:1 reproduces the degraded image at pixel level (pair0 was inf dB); no candidate ranking"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair2 PSNR identity check: confirm jpeg:1 reproduces the degraded image at pixel level; no candidate ranking"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair3 PSNR identity check: confirm jpeg:1 reproduces the degraded image at pixel level; no candidate ranking"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "Support pair4 PSNR identity check: confirm jpeg:1 reproduces the degraded image at pixel level; no candidate ranking"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R1 pair0 identity re-verification: block_boundary=1.166 (0%FP JPEG) + dct_zero=0.5495; peeled residual with jpeg:1 std=0.0 → deterministic-only, PSNR mode; R0 claimed inf, re-check independently"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R1 pair1 support identity check: jpeg:1 (quality 25) reproduces target; bb=0%FP JPEG signal; peeled jpeg:1 residual std=0.0 on pair0 proves deterministic-only"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R1 pair2 support identity check: jpeg:1 (quality 25) reproduces target; bb=0%FP JPEG signal; peeled jpeg:1 residual std=0.0 on pair0 proves deterministic-only"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R1 pair3 support identity check: jpeg:1 (quality 25) reproduces target; bb=0%FP JPEG signal; peeled jpeg:1 residual std=0.0 on pair0 proves deterministic-only"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "R1 pair4 support identity check: jpeg:1 (quality 25) reproduces target; bb=0%FP JPEG signal; peeled jpeg:1 residual std=0.0 on pair0 proves deterministic-only"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "R1 severity-boundary alternative: R0 saw jpeg:2 sim bb=1.2544 vs target 1.1656 (7.6% overshoot); test if severity 2 could better explain support PSNR 29.53 — identity jpeg:1 already inf, so expect finite PSNR here; PSNR mode because deterministic-only (peel std=0.0)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.21,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "R1 severity-boundary alternative pair1: R0 saw jpeg:2 sim bb overshoot (1.2544 vs target 1.1656); test if severity 2 explains support PSNR 29.53 — identity jpeg:1 already inf, expect finite and worse; deterministic-only, PSNR mode"
+      },
+      "test_result": {
+        "psnr_rgb": 33.29,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "R1 severity-boundary alternative pair2: R0 saw jpeg:2 sim bb overshoot (1.2544 vs target 1.1656); test if severity 2 explains support PSNR 29.53 — identity jpeg:1 already inf, expect finite and worse; deterministic-only, PSNR mode"
+      },
+      "test_result": {
+        "psnr_rgb": 31.07,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "R1 severity-boundary alternative pair3: R0 saw jpeg:2 sim bb overshoot (1.2544 vs target 1.1656); test if severity 2 explains support PSNR 29.53 — identity jpeg:1 already inf, expect finite and worse; deterministic-only, PSNR mode"
+      },
+      "test_result": {
+        "psnr_rgb": 25.02,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "R1 severity-boundary alternative pair4: R0 saw jpeg:2 sim bb overshoot (1.2544 vs target 1.1656); test if severity 2 explains support PSNR 29.53 — identity jpeg:1 already inf, expect finite and worse; deterministic-only, PSNR mode"
+      },
+      "test_result": {
+        "psnr_rgb": 28.26,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 33.29,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 31.07,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 28.26,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 25.21,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 25.02,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    }
+  ],
+  "noise_6step_check": {
+    "note": "sigma_prior=4.32 on target is a JPEG quantization artifact, not stochastic noise (identical 4.32 in the noise-free clean->jpeg:1 simulation). Correct jpeg:1 peel leaves residual std=0.0. Six values below are from the superseded jpeg:2 peel (wrong severity) kept for audit; its structure is unexplained JPEG difference, not noise.",
+    "peeled_with_jpeg2_audit": {
+      "extreme_pct": 52.05,
+      "vm_slope": -0.1615,
+      "var_slope": 0.0248,
+      "spatial_corr": 0.5407,
+      "rgb_ratio": 1.1003,
+      "cross_ch_corr": 0.8892,
+      "residual_std": 14.0
+    },
+    "peeled_with_correct_jpeg1": {
+      "extreme_pct": 100.0,
+      "vm_slope": 0.0,
+      "var_slope": 0.0,
+      "spatial_corr": null,
+      "rgb_ratio": 0.0,
+      "cross_ch_corr": null,
+      "residual_std": 0.0
+    },
+    "noise_prior_on_target": 4.32,
+    "noise_prior_on_jpeg1_sim_without_noise": 4.32,
+    "diagnosis": "NO_NOISE. residual after compression_jpeg:1 peel is identically zero (std=0.0); extreme_pct=100% is the degenerate all-zero-residual artifact. Initial GAUSSIAN_YCrCb sigma=4.3 verdict is a false positive from JPEG artifacts."
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "compression_jpeg",
+        "severity": 1,
+        "verdict": "LIKELY"
+      }
+    ],
+    "alternatives": [],
+    "overall_verdict": "LIKELY",
+    "tier": 1,
+    "rationale": "Single deterministic step: clean->compression_jpeg:1 (PIL JPEG quality 25) reproduces degraded images pixel-identically on all 5 pairs (PSNR=inf dB, 10/10 CI diff=0; bb 1.1656=1.1656, dct_zero 0.5495=0.5495, sat_chroma 0.8245=0.8245, var_ratio 0.9547=0.9547, gm 0.9119=0.9119, slope -0.9793=-0.9793). No blur (spectral slope identity), no global (saturation/variance signals fully reproduced by JPEG chroma subsampling/quantization; saturate_weaken_HSV:1 over-reduced chroma to 0.58 and failed mean_shift/variance checks), no noise (jpeg:1 peeled residual std=0.0; sigma_prior 4.32 identical in noise-free simulation). jpeg:2 rejected as over-compression (bb 1.2544 vs target 1.1656; dct_zero 0.5782 vs 0.5495). sigma>2 SIGNAL gate was artifact-driven and is resolved by pixel-identity evidence, so deterministic PSNR=inf>=40dB criterion applies.",
+    "candidate_tests_used": 12,
+    "support_pairs": {
+      "pair0": "PSNR=inf, CI 10/10, MATCH",
+      "pair1": "PSNR=inf, CI 10/10, MATCH",
+      "pair2": "PSNR=inf, CI 10/10, MATCH",
+      "pair3": "PSNR=inf, CI 10/10, MATCH",
+      "pair4": "PSNR=inf, CI 10/10, MATCH"
+    }
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "R0 verdict=LIKELY but support PSNR 29.53 < 35 dB",
+    "signal_reevaluation": [
+      {
+        "signal": "block_boundary=1.1656, dct_zero_ratio=0.5495, unique_G=256 (full_analysis_R1.json pair0 rerun)",
+        "interpretation": "JPEG confirmed (block_boundary 0% FP signal); R1 replay profile identical to R0"
+      },
+      {
+        "signal": "noise_prior_sigma=4.32; R1 independent peel of compression_jpeg:1 residual std=0.0",
+        "interpretation": "sigma is a JPEG quantization artifact, not stochastic noise; peeled_noise_check extreme_pct=100% is the degenerate zero-residual artifact (zero_ratio=1.0, all channel stds 0.0). GAUSSIAN_YCrCb sigma=4.3 verdict is a false positive"
+      },
+      {
+        "signal": "spectral_slope target=-0.9793 vs clean=-0.9794 (ratio 0.9999); gm_ratio=0.9119",
+        "interpretation": "No blur: slope identity is JPEG/noise-robust; gm drop is JPEG blocking artifact. Pixel-identity of jpeg:1 leaves zero residual for any blur step"
+      },
+      {
+        "signal": "sat_chroma_ratio=0.8245, variance_ratio=0.9547, mean_shift=-0.0",
+        "interpretation": "SATURATION_weaken sev3 is a false positive: all three values reproduced exactly by jpeg:1 chroma subsampling+quantization; brightness ruled out by mean_shift=0"
+      },
+      {
+        "signal": "compression_jpeg:2 sim block_boundary=1.2544 vs target 1.1656 (7.6% overshoot)",
+        "interpretation": "Severity 1 exact; severity 2 is over-compression — verified worse on all 5 pairs (25.02-33.29 dB)"
+      },
+      {
+        "signal": "R0 support PSNR 29.53 < 35 dB despite forward-sim PSNR=inf on 5/5 pairs",
+        "interpretation": "Gap reflects restore-model capability on JPEG quality 25, not blind-ID error; no pipeline-level evidence supports CHANGE"
+      }
+    ],
+    "candidates": [
+      {
+        "pipeline": "compression_jpeg:1",
+        "signal_source": "block_boundary=1.1656 (0%FP JPEG) + dct_zero=0.5495 + peeled residual std=0.0",
+        "support_psnr": ["inf", "inf", "inf", "inf", "inf"],
+        "ci_pass": ["10/10", "10/10", "10/10", "10/10", "10/10"],
+        "outcome": "ACCEPT (pixel identity on all pairs, all CI diffs 0.000)"
+      },
+      {
+        "pipeline": "compression_jpeg:2",
+        "signal_source": "severity boundary: jpeg:2 sim bb=1.2544 vs target 1.1656; test if sev2 explains support PSNR 29.53",
+        "support_psnr": [25.21, 33.29, 31.07, 25.02, 28.26],
+        "ci_pass": ["10/10", "9/10", "9/10", "10/10", "10/10"],
+        "outcome": "REJECT (over-compression, worse on all 5 pairs)"
+      }
+    ],
+    "support_verification": {
+      "pair0": "compression_jpeg:1 PSNR=inf dB, CI 10/10 (all metric diffs 0.000)",
+      "pair1": "compression_jpeg:1 PSNR=inf dB, CI 10/10",
+      "pair2": "compression_jpeg:1 PSNR=inf dB, CI 10/10",
+      "pair3": "compression_jpeg:1 PSNR=inf dB, CI 10/10",
+      "pair4": "compression_jpeg:1 PSNR=inf dB, CI 10/10"
+    },
+    "test_candidate_calls": 10,
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {
+          "function": "compression_jpeg",
+          "severity": 1,
+          "verdict": "LIKELY"
+        }
+      ],
+      "rationale": "R0 pipeline re-verified as the exact forward model on all 5 support pairs (PSNR=inf, CI 10/10); only boundary alternative (severity 2) decisively worse on every pair; zero peeled residual rules out noise/blur/global steps. Support PSNR 29.53 gap is a restoration-capability limit on JPEG q25, not an identification error. No candidate can exceed inf dB -> NO_CHANGE."
+    }
+  }
+}

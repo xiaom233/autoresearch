@@ -1,0 +1,51 @@
+{
+  "challenge_id": "blind_0018_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["contrast_strengthen_stretch", 4], ["compression_jpeg", 5]],
+  "r1_pipeline": [["contrast_strengthen_stretch", 4], ["compression_jpeg", 5]],
+  "support_psnr_r0": {"pair0": 26.94, "pair1": 27.69, "pair2": 23.79, "pair3": 26.66, "pair4": 25.45},
+  "candidates_tested": [
+    {
+      "pipeline": "contrast_strengthen_stretch:5,compression_jpeg:5",
+      "mode": "psnr",
+      "new_in_r1": true,
+      "result": {"pair0_psnr": 23.20, "ci": "9/10"},
+      "verdict": "REJECT",
+      "reason": "severity 上界扫描：stretch5(c=10) 统计量过冲(target var/chroma/clip 均低于 stretch4 仿真)，PSNR 比 R0 基线低 3.74dB，未达 +2dB"
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "mode": "psnr",
+      "new_in_r1": false,
+      "result": {"support_psnr": {"pair0": 26.94, "pair1": 27.69, "pair2": 23.79, "pair3": 26.66, "pair4": 25.45}, "ci": "10/10 × 5"},
+      "verdict": "KEEP",
+      "reason": "5 对 support 复现与 R0 完全一致（确定性管线），CI 全 10/10；未出现 >40dB 或 +2dB 的更优候选"
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:1,contrast_strengthen_stretch:4,compression_jpeg:5",
+      "mode": "signal (R0 round23 复核，不新增测试)",
+      "new_in_r1": false,
+      "result": {"pair0_verdict": "MATCH", "noiseless_baseline_signal_consistency": "同等 MATCH，且 peeled 残差结构化非白噪声"},
+      "verdict": "REJECT",
+      "reason": "无 WEAK→PARTIAL/MATCH 改善空间（无噪基线信号同等匹配，加噪后统计 profile 更差 var2.601/chroma2.164 vs target 2.668/2.262）；peeled wavelet sigma=2.97 ≪ sev1，残差非白噪声，禁止仅凭 PSNR 接受噪声候选"
+    }
+  ],
+  "test_candidate_calls": 6,
+  "best_validation": {
+    "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+    "support_psnr": {"pair0": 26.94, "pair1": 27.69, "pair2": 23.79, "pair3": 26.66, "pair4": 25.45},
+    "support_psnr_mean": 26.11,
+    "ci": "10/10 × 5",
+    "note": "R1 五对复现与 R0 逐位一致；确定性管线 PSNR 未达 40dB 但 5 对全部 CI 10/10 且统计 profile 误差 ≤3%（spread 1.3082 精确一致）"
+  },
+  "signal_sources": [
+    "run_full_analysis_R1(pair0): block_boundary=1.3874(0%FP), unique_G=256, spectral_slope_ratio=0.9968, variance_ratio=2.6684, spread_ratio=1.3082, chroma_ratio=2.2615, clipped_fraction=0.1471, mean_shift=-5.4, noise_prior_sigma=1.48",
+    "peeled_noise_check([stretch4,jpeg5]): RMS=11.5, zero_ratio=0.7509, spatial_corr=0.6493, cross_ch_corr=0.8045, ivc=0.9255, wavelet sigma=2.97 (≪ gaussian sev1 σ=12.75) → 结构化残差非噪声",
+    "cross-content: 同一管线下 mean_shift pair0=-5.4 / pair1=-22.2 随内容变化 → 排除恒定 brightness 位移（最小 ±25.5 级）",
+    "sim stretch4 单独 chroma=2.2821 已 ≥ target 2.2615 → 排除额外 saturation 步",
+    "生成器 used_cats 约束：同类别至多一次 → 全局步最多 1 个；JPEG→stretch 顺序 R0 实测 16.65dB 已排除",
+    "R0 stretch severity 扫描 1/2/3/4 + R1 stretch5 上界：26.94 为峰值（stretch3+jpeg5=22.35, stretch5+jpeg5=23.20）；jpeg4=21.87 < jpeg5=26.94"
+  ],
+  "reason": "R1 信号重释与 pair0 复跑全部与 R0 一致，未发现被忽略/误判/阈值边界的信号。候选空间中 stretch5(+jpeg5) 更差；噪声候选无信号改善空间且被 peeled 残差结构否决；5 对 support 复现平均 26.11dB（CI 10/10×5），无 >40dB 或 +2dB 候选 → NO_CHANGE。确定性 PSNR 24-28dB 的缺口归因于 q=5 JPEG 放大实现级舍入差异（75% 像素精确零 + 结构化跨通道残差），非可表达的新退化步。R0 训练 NaN 与 DC 无关（训练策略 GCM 问题，training_strategy.json 未改动）。"
+}

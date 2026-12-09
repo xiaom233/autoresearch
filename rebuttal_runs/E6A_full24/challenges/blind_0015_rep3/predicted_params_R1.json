@@ -1,0 +1,82 @@
+{
+  "challenge_id": "blind_0015_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_motion", 1], ["brightness_darken_shfit_RGB", 3]],
+  "pipeline": [
+    {"function": "blur_motion", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "brightness_darken_shfit_RGB", "severity": 3, "verdict": "LIKELY"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "brightness_darken_shfit_RGB", "severity": 3}, {"function": "blur_motion", "severity": 1}],
+      "support_psnr_mean_R1": 29.44,
+      "support_ci_R1": "47/50",
+      "family": "order_swap_motion",
+      "note": "R1 candidate C2: +0.80 dB vs same-condition baseline (28.64), below +2 dB change threshold; CI 47/50 vs 49/50; pair0 impulse_pct_zero diff 42% vs 2% favors clipping-after-blur (motion-first)"
+    },
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 1}, {"function": "brightness_darken_shfit_RGB", "severity": 3}],
+      "support_psnr_mean_R1": 26.50,
+      "support_ci_R1": "41/50",
+      "family": "blur_glass",
+      "note": "R1 candidate C1: rejected. 5-pair mean 26.50 dB, overshoot_ratio/zero_crossing mismatches (47%/32% on pair0); glass sim gm=0.287 vs target gm=0.417-0.540 (over-blurred)"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 1}, {"function": "brightness_darken_shfit_RGB", "severity": 3}],
+      "psnr_pair0": 29.27,
+      "ci_pair0": "8/10",
+      "family": "blur_gaussian",
+      "note": "R0 deterministic fallback; <30 dB on pair0 while a correct deterministic subtype must give >40 dB -> excluded"
+    },
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 1}, {"function": "brightness_darken_shfit_RGB", "severity": 3}],
+      "psnr_pair0": 29.03,
+      "ci_pair0": "9/10",
+      "family": "blur_lens",
+      "note": "R0 deterministic fallback; same deterministic-exclusion argument; lens vs gaussian MTF indistinguishable"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 2,
+    "mode": "PSNR (noise_prior sigma 0.74-1.24 < 2 on all 5 pairs) + cross-pair signal consistency",
+    "support_psnr_r0": 28.67,
+    "r1_support_validation": {
+      "baseline_motion_first": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "per_pair_psnr": [31.81, 27.77, 28.57, 26.24, 28.79],
+        "per_pair_ci": ["10/10", "10/10", "9/10", "10/10", "10/10"],
+        "mean_psnr": 28.64,
+        "ci_total": "49/50"
+      },
+      "order_swap_brightness_first": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "per_pair_psnr": [33.97, 22.41, 30.81, 25.31, 34.70],
+        "per_pair_ci": ["8/10", "10/10", "10/10", "9/10", "10/10"],
+        "mean_psnr": 29.44,
+        "ci_total": "47/50"
+      },
+      "glass_first": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "per_pair_psnr": [27.15, 26.52, 26.00, 28.15, 24.68],
+        "per_pair_ci": ["8/10", "8/10", "9/10", "9/10", "7/10"],
+        "mean_psnr": 26.50,
+        "ci_total": "41/50"
+      }
+    },
+    "signal_sources": [
+      "mean_shift strictly monotone with clipped_fraction across 5 pairs: p0 -50.8 (clip 6.05%), p4 -46.6 (14.6%), p1 -44.8 (26.0%), p2 -45.1 (29.2%), p3 -42.7 (36.5%) -> uniform -51 shift (brightness_darken_shfit_RGB:3, c=0.2*255=51) + black clipping, clip raises mean back toward 0",
+      "unique_G=203 on pairs 1-4 = 256-51-2 collisions, exact uniform-shift signature (pair0 172 by content/level merging)",
+      "variance_ratio 0.709-0.837 content-dependent, reproduced 0.836-0.838 pair0 by shift+clip+blur; contrast_spread_ratio 0.78-0.90 all <1 with brightness_clip_explains_variance=true -> contrast FP",
+      "residual_intensity_corr 0.495-0.681 across pairs -> gamma suspicion is a clipping artifact (clip lifts dark pixels); gamma:3 pair0 23.59 dB << shift 25.47 dB",
+      "block_boundary 0.991-1.005 on all 5 pairs -> no JPEG (jpeg:1 quality=25 sim -> 1.374); unique_G=203 vs quantization_median/hist sev1 sims <=20 -> no quantization; unique_G/quantization and other globals cannot coexist with brightness (generator forbids same category twice)",
+      "noise: noise_prior sigma 0.74 (p0,p2,p3,p4) / 1.24 (p1), all <2; every noise sev1 >= 0.05*255=12.75 levels; peeled residual (current pipeline) sigma=1.48<2, spatial_corr 0.628-0.898 structured, extreme_pct=77.95% matches documented JPEG/blur-artifact FP rule -> NO_NOISE",
+      "blur: gm_ratio 0.417/0.540/0.436/0.412/0.450 and spectral_slope_ratio 1.039/1.022/1.009/1.042/1.065 (all <1.08) -> consistently mild blur; deterministic gaussian:1/lens:1 pair0 only 29.27/29.03 dB (correct deterministic subtype must reach >40) and sim gm 0.302/0.293 is MORE blurred than target -> severity>1 impossible; only stochastic blur (motion angle / glass shuffle) explains the PSNR ceiling",
+      "blur_motion:1 sim gm=0.473, slope=1.049 vs target 0.417/1.039 remains the closest match; motion:2 slope=1.161 deviates (26.96 dB)",
+      "order: C2 brightness-first vs C3 motion-first +0.80 dB mean (< +2 dB) with worse CI (47 vs 49/50) and pair0 impulse_pct_zero diff 42% vs 2% -> keep clipping-after-blur (motion-first)",
+      "saturation_chroma_ratio p4 0.7356 is an isolated FP (other 4 pairs 0.97-1.09; saturation shares global category with brightness which is signal-exact)"
+    ],
+    "rationale": "R1 signal re-interpretation confirms R0: global step exact (uniform -51 shift + clipping reproduced across 5 pairs), no compression/quantization/noise/contrast/saturation, blur mild and stochastic. 15 test_candidate calls (C1 glass-first, C2 brightness-first, C3 baseline, each on all 5 support pairs) produced no candidate above 40 dB or +2 dB over the same-condition baseline mean 28.64 dB (C2 +0.80 dB is within motion-angle sampling variance ~5 dB/pair and contradicts clipping-order CI evidence; C1 26.50 dB rejected). Decision NO_CHANGE; pipeline identical to R0, remainder UNCERTAIN due to motion blur random angle."
+  }
+}

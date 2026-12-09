@@ -1,0 +1,51 @@
+{
+  "challenge_id": "blind_0001_setC",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["noise_poisson", 5], ["quantization_hist", 2]],
+  "pipeline": [
+    {
+      "function": "noise_poisson",
+      "severity": 5,
+      "verdict": "UNCERTAIN"
+    }
+  ],
+  "alternatives": [],
+  "support_verification": {
+    "pair0": {"r0": "WEAK 2/4", "r1": "MATCH 2/2", "matched": ["noise:sigma", "noise:clean_residual"]},
+    "pair1": {"r0": "MISMATCH 0/4", "r1": "MATCH 2/2", "matched": ["noise:sigma", "noise:clean_residual"]},
+    "pair2": {"r0": "WEAK 2/4", "r1": "MATCH 2/2", "matched": ["noise:sigma", "noise:clean_residual"]},
+    "pair3": {"r0": "WEAK 1/4", "r1": "MATCH 2/2", "matched": ["noise:sigma", "noise:clean_residual"]},
+    "pair4": {"r0": "WEAK 2/4", "r1": "MATCH 2/2", "matched": ["noise:sigma", "noise:clean_residual"]},
+    "note": "含噪声候选用 signal 验证; 5/5 对由 WEAK/MISMATCH 提升为 MATCH; 另用 run_full_analysis 对 pair0/pair1 模拟图做全局信号逐项交叉核对, 全部与 target 吻合"
+  },
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 2,
+    "mode": "SIGNAL (sigma=17.91)",
+    "rationale": "R1 信号重释: noise_poisson c=15 的输出电平为 k*(255/15)=k*17 (k=0..15), 天然恰 16 级/通道 —— target 5 对 unique_per_channel=[16,16,16] 即此粒度, 无需且不应加 quantization_hist:2。R0 未解释的 mean_shift(+28~34)与 variance_ratio(1.81~1.93)系统偏差正是 quantization_hist:2 的直方图均衡化造成(输出电平=cdf 值, 结构性把均值推向 ~127.5); 剥离该步后 poisson5 单体模拟 pair0: ms=-1.1(vs target -1.1), vr=1.4344(1.4342), clip=0.0879(0.0877), chroma=2.2466(2.2453), spread=1.1188(1.1188), dct=0.0180(0.0179), bb=1.0004(1.0008), sigma=17.91(17.91), zero_ratio=0.0406(0.0406), ivc=0.8940(0.8946), scaled=-0.5696(-0.5645), unique=[16,16,16]([16,16,16]); pair1(夜景)同样全项吻合(ms -0.8/-0.8, vr 1.0836/1.0832, clip 0.5517/0.5515, chroma 1.4118/1.4111, spread 1.0525/1.0525, sigma 1.61/1.61)。跨图 clip 差异(8.77% vs 55.15%)由 Poisson 舍入到 0/255 解释(k=0→0 需 clean<8.5, 夜景 55% 暗像素即 55% clip)。sev4 对照(poisson4)被排除: unique=[26,26,26]≠16, sigma=14.08≠17.91, vr=1.2635≠1.4342, clip=0.0482≠0.0877。无 blur/JPEG 证据(bb=1.0008, dct=0.0179, spectral_slope_ratio=0.9856)。噪声步骤按 SKILL 规则永不 LIKELY → UNCERTAIN。",
+    "signal_sources": [
+      "unique_per_channel=[16,16,16]: noise_poisson c=15 格点 k*17 (k=0..15) 恰 16 级; poisson4 模拟 [26,26,26] 排除 sev4; R0 将 16 级误归因于 quantization_hist:2(c=16 共享 CDF 电平)",
+      "variance_ratio=1.4342 + mean_shift=-1.1: poisson5 单体模拟 1.4344/-1.1 精确吻合; R0 的 +28~34/1.81~1.93 由 quantization_hist 均衡化结构偏差造成",
+      "clipped_fraction=0.0877 (pair0) / 0.5515 (pair1): Poisson 舍入 k=0→0、k=15→255 的二值饱和; 夜景暗部 55% 直接解释 pair1 clip",
+      "intensity_var_corr=0.8946 + intensity_scaled_var_corr=-0.5645: 方差∝亮度(Poisson 指纹), 高分饱和处方差收缩 → scaled 负相关; 模拟 -0.5696",
+      "spatial_corr=0.0075 + cross_channel_corr=0.0099: 逐像素独立、通道独立 → Poisson 白化残差; 模拟 0.0081/0.0088",
+      "block_boundary=1.0008 + dct_zero_ratio=0.0179 + spectral_slope_ratio=0.9856: 无 JPEG/无 blur; unique_G=16 是噪声粒度假阳性, 非压缩",
+      "sigma=17.91 (noise_prior): 与 poisson5 模拟 sigma 17.91 精确一致; Skill 标定 sigma>17 → sev5"
+    ],
+    "candidates_tested": [
+      {
+        "pipeline": "noise_poisson:5",
+        "verdict": "CHANGE",
+        "support_pairs": {"0": "MATCH 2/2", "1": "MATCH 2/2", "2": "MATCH 2/2", "3": "MATCH 2/2", "4": "MATCH 2/2"},
+        "full_signal_check": "pair0/pair1 全信号逐项与 target 吻合"
+      },
+      {
+        "pipeline": "noise_poisson:4",
+        "verdict": "REJECT",
+        "reason": "unique=[26,26,26]≠16, sigma=14.08≠17.91, vr=1.2635≠1.4342, clip=0.0482≠0.0877 (pair0)"
+      }
+    ],
+    "overall_verdict_note": "noise 步骤 verify MATCH 但仍为 UNCERTAIN (SKILL: 噪声 seed 失配, 永不 LIKELY)"
+  }
+}

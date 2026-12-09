@@ -1,0 +1,49 @@
+{
+  "challenge_id": "blind_0024_rep3",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["blur_glass", 1], ["saturate_strengthen_HSV", 2]],
+  "pipeline": [
+    {"function": "blur_gaussian", "severity": 3, "verdict": "UNCERTAIN"},
+    {"function": "saturate_strengthen_HSV", "severity": 2, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 3}, {"function": "saturate_strengthen_HSV", "severity": 2}],
+      "support_psnr": {"p3": 24.71},
+      "function_family": "deterministic-blur-lens",
+      "reason": "SKILL 明确 gaussian<->lens MTF 不可区分, 需 PSNR 仲裁; p3 仅差 1.26 dB (24.71 vs 25.97), 作为确定性 blur 家族备份"
+    },
+    {
+      "pipeline": [{"function": "blur_glass", "severity": 2}, {"function": "saturate_strengthen_HSV", "severity": 2}],
+      "support_psnr": {"p0": 20.59, "p3": 21.17},
+      "function_family": "glass-blur-shuffle",
+      "reason": "R0 glass 家族 severity 扫描版; p3 较 glass1 提升 +2.34, 若下游训练显示需保留像素 shuffle 随机成分可回退"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "PSNR (sigma 0.74-1.24 < 2, 无噪声; 5-pair support 验证)",
+    "support_psnr": {"p0": 20.86, "p1": 23.63, "p2": 23.23, "p3": 25.97, "p4": 24.39},
+    "support_psnr_mean": 23.62,
+    "support_psnr_r0": {"p0": 20.42, "p1": 23.02, "p2": 22.47, "p3": 18.83, "p4": 23.66},
+    "support_psnr_r0_mean": 21.68,
+    "delta_mean_db": 1.94,
+    "per_pair_delta_db": {"p0": 0.44, "p1": 0.61, "p2": 0.76, "p3": 7.14, "p4": 0.73},
+    "candidates_tested": [
+      "blur_glass:2+saturate_strengthen_HSV:2 (p0 20.59 / p3 21.17)",
+      "blur_gaussian:2+saturate_strengthen_HSV:2 (p0 20.77 / p3 24.04)",
+      "blur_gaussian:3+saturate_strengthen_HSV:2 (p0 20.86 / p3 25.97; 5-pair mean 23.62)",
+      "blur_gaussian:4+saturate_strengthen_HSV:2 (p0 20.80 / p3 24.45)",
+      "blur_lens:3+saturate_strengthen_HSV:2 (p3 24.71)"
+    ],
+    "test_candidate_calls": 15,
+    "rationale": "1) blur 子类修正: R0 的 glass_score=0.9326(p3) 是校准玻璃区间 (0.19-0.41) 上限的 2.3 倍, 且该指标在 target 灰度域计算, 饱和 clip 硬边会抬高 Laplacian 方差 (FP_blur_risk); 跨族 PSNR 仲裁 p3: gaussian3 25.97 > lens3 24.71 > glass2 21.17 > gaussian4 24.45, 支持确定性 gaussian 而非 glass pixel-shuffle。2) severity 修正: R0 仅测 glass:1 (blur.py [sigma,shift,iter]=[0.7,1,1] 近似 no-op), 从未做 SKILL 强制的 severity 扫描; p3 呈明确剂量响应: glass1 18.83 -> glass2 21.17 -> gaussian2 24.04 -> gaussian3 25.97 -> gaussian4 24.45, 峰值内部于 sev3。3) global 保持 HSV2: p0 灰度统计精确匹配 (target variance_ratio=1.2305/clip=0.0404 vs sim 1.2311/0.0398, mean -34.7 vs -31.0), 且 gamma 无法产生 chroma_ratio>1, brightness 会压低 chroma。4) 噪声/压缩维持排除: 5 对 sigma 0.74-1.24, peeled noise_prior=1.73<2, peeled §B extreme_pct=63.56% 为已知假阳性 (>50% 且 sigma<5, 来源 SKILL reflection_triggers), peeled 残差通道 std R12.8/G26.6/B27.9 为饱和重映射失配而非噪声指纹; block_boundary 0.9968-1.0022 (0% FP 规则) 无 JPEG。5) 5 对 support 全部正增益 (+0.44/+0.61/+0.76/+7.14/+0.73), 均值 +1.94 dB, 其中 p3 是唯一有可靠 blur 证据的对 (gm_ratio=0.1825, spectral_slope_ratio=1.3345)。",
+    "unresolved": [
+      "p0 saturation_chroma_ratio: target 3.7356 vs HSV2 模拟约 1.94 (R0 round21 记录), 色度强度仍显著低配; 但 YCrCb 系列与 HSV 组合在 R0 已测 15.8-19.82 dB, 均劣于 HSV2 路径",
+      "target 平坦区存在 4-8px 粗粒 pink/green chroma 斑驳; 纯 HSV2 对平滑 clean 只产生像素级 rounding 斑驳, 粗粒斑驳可能暗示被 blur 平滑过的前置 chroma 噪声 (noise_gaussian_YCrCb -> blur -> saturation 3 步假设); 15 次 test_candidate 预算已耗尽, 无法用 --mode signal 验证, 留待 R2",
+      "p0 mean_shift 残差 -3.0 (target -34.7 vs sim -31.7), 可能与参考图编码差异或未识别步骤有关"
+    ]
+  }
+}

@@ -1,0 +1,773 @@
+{
+  "challenge_id": "blind_0021_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED: block_boundary=3.837 (0%FP), unique_G=216, dct_zero_ratio=0.907",
+      "blur": "GLASS_BLUR DT (glass_score=1.436), gm_ratio=0.134, spectral_slope_ratio=1.214, FFT_anisotropy=1.72 (borderline motion), pca_ratio=1.26, estimated_severity=5",
+      "noise": "GAUSSIAN_YCrCb sigma=3.83, spatial_corr=0.42, cross_ch_corr=0.76, residual_intensity_corr=-0.525 (gamma suspect), confidence low",
+      "global": "SATURATION_weaken_sev3: chroma_ratio=0.7748, variance_ratio=0.7294, mean_shift=+22.3/255=0.087, contrast not detected (spread_ratio=0.848), brightness_from_jpeg FP flagged"
+    },
+    "mode": "SIGNAL (sigma=3.8)",
+    "qwen_gate": {
+      "available": false,
+      "triggered": true,
+      "reason": "sigma=3.8 boundary (2<sigma<10) + residual_intensity_corr=-0.525 gamma suspect; Qwen/API unavailable -> skipped, signal-only workflow"
+    },
+    "suspected": [
+      "compression_jpeg",
+      "blur (gaussian/lens/glass/motion)",
+      "noise (YCrCb vs RGB)",
+      "saturation_weaken (vs contrast/brightness)"
+    ],
+    "ruled_out": []
+  },
+  "noise_6step_check": {
+    "extreme_pct": 100.0,
+    "vm_slope": 0.0,
+    "var_slope": 0.0,
+    "spatial_corr": null,
+    "rgb_ratio": null,
+    "cross_ch_corr": null,
+    "zero_ratio": 1.0,
+    "residual_std": 0.0,
+    "diagnosis": "NO_NOISE — peeled residual of 'blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4' is exactly zero (std=0.0, zero_ratio=1.0) on all 5 pairs. extreme_pct=100% and null correlations are degenerate artifacts of a zero residual (auto-IMPULSE verdict meaningless here). Initial noise_prior sigma=3.83 was a JPEG-blocking-artifact false positive: noiseless JPEG sev4/5 sims also yield sigma_estimate≈3.8 (see full_analysis_simR13/JPEG4/JPEG5). YCrCb noise candidate rejected."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:4",
+        "thinking": "Step1 compression: block_boundary=3.837 (0%FP) -> JPEG confirmed; bb>=2.0 -> estimated sev4; verify block_boundary & dct_zero_ratio via signal mode"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=48%)"
+        ],
+        "pipeline": "compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:5",
+        "thinking": "Step1 severity scan: sev4 bb diff=48% -> likely target bb higher (blur pre-JPEG elevates block uniformity); increase severity to 5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=24%)"
+        ],
+        "pipeline": "compression_jpeg:5",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5",
+        "thinking": "Step2 blur: gm_ratio=0.134 -> sev5; FFT aniso=1.72 borderline, PCA=1.26<2.5 (no motion); test gaussian baseline first per DT fallback"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.458)"
+        ],
+        "pipeline": "blur_gaussian:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "Step2 severity scan (WEAK at sev5): spectral slope diff 0.458 suggests sim too blurry (slope -1.73 est vs target -1.27); try sev4"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.231)"
+        ],
+        "pipeline": "blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "Step2 severity scan: slope diff sev5=0.458 -> sev4=0.231 (monotonic improvement); try sev3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "blur_gaussian:3",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "blur_glass:3",
+        "thinking": "Step2 cross-family coverage: DT primary was GLASS (glass_score=1.436>0.25); gaussian:3 MATCHed but glass has distinctive pixel-shuffle residual; test glass sev3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope"
+        ],
+        "mismatched_signals": [
+          "blur:wiener_kernel (corr=0.836)"
+        ],
+        "pipeline": "blur_glass:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "blur_motion:3",
+        "thinking": "Step2 cross-family coverage: FFT anisotropy=1.72 just above 1.7 motion rule (SKILL), though PCA=1.26<2.5; test motion sev3 to exclude directional blur"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope"
+        ],
+        "mismatched_signals": [
+          "blur:wiener_kernel (corr=0.538)"
+        ],
+        "pipeline": "blur_motion:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:5",
+        "thinking": "Step4 global+compression combo on deterministic chain: blur_gaussian:3 accepted; test saturate_weaken_HSV:3 (chroma_ratio=0.775->sev3) and JPEG sev5; JPEG applied last (storage), saturation before JPEG (ISP)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=52%)",
+          "global:mean_shift (diff=0.0441)",
+          "global:variance_ratio (diff=9%)"
+        ],
+        "pipeline": "blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_weaken_HSV:4",
+        "thinking": "Step4 severity scan: HSV:3 gave mean_shift diff 0.0441 (sim +0.043 vs target +0.087) -> try sev4 scale=0.2; isolate from JPEG to read global signals cleanly"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0240)",
+          "global:variance_ratio (diff=36%)"
+        ],
+        "pipeline": "blur_gaussian:3,saturate_weaken_HSV:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,saturate_weaken_HSV:3",
+        "thinking": "Global gap: satHSV:3 alone gives mean+0.043 vs target+0.087, VR 0.75 vs 0.729; gamma_suspect from residual_intensity_corr=-0.525; hypothesis: brightness gamma sev1 (gamma=0.8) before noise/blur + sat HSV:3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0129)",
+          "global:variance_ratio (diff=27%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,saturate_weaken_HSV:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:3,saturate_weaken_YCrCb:3",
+        "thinking": "Global gap analysis: satHSV curve couples mean(+)/VR(-); target mean+0.087 & VR0.729 not on curve -> add brightness. YCrCb sat preserves luma (VR drop w/o mean shift); brightness shift RGB sev1 (+0.1 raw, clipped ~+0.08) explains mean shift"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0211)",
+          "global:variance_ratio (diff=61%)"
+        ],
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:3,saturate_weaken_YCrCb:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:5",
+        "thinking": "Full chain test: noise(priority0)->blur->sat->jpeg; no explicit brightness yet; verify noise sigma, peeled residual structure, global mean/VR, bb together"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=6.0px)",
+          "compression:block_boundary (diff=79%)",
+          "global:mean_shift (diff=0.0502)",
+          "global:variance_ratio (diff=37%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:3",
+        "thinking": "Chain bb said sim over-blocky (fill diff grows with noise: 52%->79%), reduce JPEG to sev3; keep gamma:1+satHSV:3 (mean diff 0.0129 best); check VR shift with jpeg and bb"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=30%)",
+          "global:mean_shift (diff=0.0103)",
+          "global:variance_ratio (diff=29%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:3,saturate_weaken_HSV:3,compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:3,saturate_weaken_HSV:2,compression_jpeg:3",
+        "thinking": "Measured shiftRGB:1 mean contribution ~+0.066 (R11); add satHSV:2 (~+0.02 mean) -> target +0.0875; brightness priority0 (before noise/blur), sat priority2 before jpeg"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel"
+        ],
+        "mismatched_signals": [
+          "compression:block_boundary (diff=31%)",
+          "global:mean_shift (diff=0.0308)",
+          "global:variance_ratio (diff=20%)"
+        ],
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:3,saturate_weaken_HSV:2,compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:1,compression_jpeg:4",
+        "thinking": "Sim-calibrated: target chroma 0.775 needs weak saturation (sat3 gave 0.25-0.36, JPEG alone 0.91) -> satHSV:1 c=0.7; JPEG bb: blur+jpeg3=2.67, blur+jpeg5=6.86 -> jpeg4 between; gamma1 keeps mean +15.5/255 toward target +22.3"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=44.0px)",
+          "global:mean_shift (diff=0.0251)",
+          "global:variance_ratio (diff=76%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:1,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "thinking": "Ablate saturation: sat1 chain overshot chroma reduction (0.50 vs 0.775) and VR (0.525 vs 0.729); blur+JPEG may explain chroma drop alone; keep gamma for mean/ric"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=14.0px)",
+          "compression:block_boundary (diff=13%)",
+          "global:mean_shift (diff=0.0392)",
+          "global:variance_ratio (diff=49%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:1,compression_jpeg:4",
+        "thinking": "Brightness variant: gamma_HSV:1 (V^0.7) raises V/mean more than gamma_RGB:1 and preserves chroma structure; satHSV:1 mild; compare mean/VR/chroma vs target (22.3/0.729/0.775)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=250.0px)",
+          "compression:block_boundary (diff=20%)",
+          "global:mean_shift (diff=0.0064)",
+          "global:variance_ratio (diff=89%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,saturate_weaken_HSV:1,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:3,noise_gaussian_YCrCb:2,saturate_weaken_HSV:1,compression_jpeg:4",
+        "thinking": "Order test: peeled residual ch_stds R19.8/G12.7/B19.9 (R,B>G) matches YCrCb chroma noise; SKILL test order #3 blur->noise (camera direct >80%); white noise post-blur survives JPEG with sigma~3.8 estimate; YCrCb:2 chroma ratio 1.45"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=76.0px)",
+          "compression:block_boundary (diff=11%)",
+          "global:mean_shift (diff=0.0124)",
+          "global:variance_ratio (diff=81%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:3,noise_gaussian_YCrCb:2,saturate_weaken_HSV:1,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,contrast_weaken_scale:1,compression_jpeg:4",
+        "thinking": "VR conflict: sat reduces chroma too much. gamma_HSV:1 gives exact mean (+22.3, ric<0); replace saturation with contrast_weaken_scale:1 (c=0.75, VR x~0.56 no mean change) to reach VR target 0.729; chroma via JPEG alone ~0.9"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=536.0px)",
+          "compression:block_boundary (diff=77%)",
+          "global:mean_shift (diff=0.0256)",
+          "global:variance_ratio (diff=155%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,contrast_weaken_scale:1,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:2,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "thinking": "Hypothesis: gamma_RGB alone explains global (mean+, chroma-, VR-) as gamma artifact of saturation FP; gamma2 (0.7) raises mean toward +22; no sat/contrast needed"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=198.0px)",
+          "compression:block_boundary (diff=17%)",
+          "global:mean_shift (diff=0.0088)",
+          "global:variance_ratio (diff=81%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_RGB:2,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "thinking": "Alternative global: constant brightness shift (+0.1) raises mean without variance/chroma/spread distortion; step4 brightness detected raw (ms=22.3) but excluded only via JPEG FP rule; test if shift alone satisfies ms+VR+chroma"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=18.0px)",
+          "global:mean_shift (diff=0.0124)",
+          "global:variance_ratio (diff=46%)"
+        ],
+        "pipeline": "brightness_brighten_shfit_RGB:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "thinking": "Last global variant: gamma_HSV:1 raises mean + increases chroma (V scaling); without sat could explain target chroma 0.775 (all chains with jpeg4+sat/gammaRGB gave 0.50-0.66); ms should reach ~20-22"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=288.0px)",
+          "compression:block_boundary (diff=22%)",
+          "global:mean_shift (diff=0.0329)",
+          "global:variance_ratio (diff=72%)"
+        ],
+        "pipeline": "brightness_brighten_gamma_HSV:1,noise_gaussian_YCrCb:3,blur_gaussian:3,compression_jpeg:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "EXACT MATCH found: peeled residual std=0.0, zero_ratio=1.0000 -> pixel-identical reproduction; switch to PSNR mode for confirmation (noise was JPEG-artifact FP)"
+      },
+      "test_result": {
+        "psnr_rgb": 99.99,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 pair0 独立复核 R0 链: 信号重跑与 R0 一致(bb=3.837,dct_zero=0.907; sigma=3.83 判为 JPEG 伪影; gm_ratio=0.134+slope_ratio=1.214; mean_shift=22.3/VR=0.729); R0 声明像素级精确复现, 以 PSNR 复核"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 pair1 独立复核 R0 链: 检验像素级精确复现是否跨图成立(跨内容一致性), pair0 已 inf dB"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 pair2 独立复核 R0 链: 继续跨内容验证, pair0/1 均 inf dB"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 pair3 独立复核 R0 链: 继续跨内容验证, pair0/1/2 均 inf dB"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 pair4 独立复核 R0 链: 收尾跨内容验证, pair0-3 均 inf dB"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": 99.99,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    }
+  ],
+  "support_verification": {
+    "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+    "method": "peeled_noise_check residual (simulate clean via pipeline, compare to degraded)",
+    "pairs": [
+      {
+        "pair": 0,
+        "residual_std": 0.0,
+        "zero_ratio": 1.0
+      },
+      {
+        "pair": 1,
+        "residual_std": 0.0,
+        "zero_ratio": 1.0
+      },
+      {
+        "pair": 2,
+        "residual_std": 0.0,
+        "zero_ratio": 1.0
+      },
+      {
+        "pair": 3,
+        "residual_std": 0.0,
+        "zero_ratio": 1.0
+      },
+      {
+        "pair": 4,
+        "residual_std": 0.0,
+        "zero_ratio": 1.0
+      }
+    ],
+    "result": "PIXEL-EXACT reproduction on 5/5 pairs; pair0 test_candidate PSNR=inf dB, CI=10/10 (recorded as 99.99 for JSON portability)"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_gaussian",
+        "severity": 3,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "brightness_brighten_shfit_RGB",
+        "severity": 1,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "compression_jpeg",
+        "severity": 4,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "LIKELY",
+    "rationale": "EXACT REPRODUCTION: applying blur_gaussian:3 → brightness_brighten_shfit_RGB:1 → compression_jpeg:4 to clean gives a pixel-identical target (pair0 PSNR=inf dB, CI 10/10; peeled residual std=0.0, zero_ratio=1.0000 on all 5 pairs). Any extra step (noise/saturation/contrast/second global) would perturb nearly all pixels, so none is present; detected 'noise sigma=3.8' and 'saturation/chroma drop' were JPEG-artifact false positives (noiseless JPEG chains reproduce the same sigma≈3.8 estimates, and the chain's chroma/VR come from brightness+blur+JPEG). Order evidence: brightness→blur→JPEG leaves a small residual localized to clipped bright pixels (std 2.6, 3.5% nonzero, clipping-order artifact), while blur→brightness→JPEG yields exact zero. Severity evidence: blur sev5/4 slope mismatch (diff 0.458/0.231), sev3 MATCH; glass vs gaussian wiener 0.836, motion 0.538; JPEG chain bb: sev3=2.67 (-30%), sev4=4.14 (+8%), sev5=6.86 (+79%). Initial SIGNAL-mode assumption (sigma>2) superseded by pixel-exact PSNR verification.",
+    "alternatives_note": "No alternatives retained: pixel-exact match makes cross-family candidates obsolete; all tested alternatives (blur_lens:3, blur_glass:3, blur_motion:3, compression_jpeg:5, noise_gaussian_YCrCb:3, noise_gaussian_RGB:3, saturate_weaken_HSV:1-3, gamma/contrast global variants) were rejected by signal/PSNR evidence."
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "LIKELY but R0 support (trained-model) PSNR 24.17 < 35 dB",
+    "method": "信号重释 + 独立复现验证（非 residual 诊断）",
+    "signal_reinterpretation": [
+      "重跑 run_full_analysis (pair0, full_analysis_R1.json) 与 R0 信号逐项一致: block_boundary=3.837 (>1.1, 0%FP), dct_zero_ratio=0.9071, unique_G=216 (ratio=0.854) → JPEG 主导压缩；unique_G>200 不支持额外 quantization",
+      "noise_prior sigma=3.83 重跑同值: 但 R0 链在 5/5 support 对像素级复现（残差恒零）→ 不存在随机噪声；sigma≈3.8 为 JPEG 块效应伪影（无噪声 JPEG 链同样给出该估计）",
+      "gm_ratio=0.1335 + spectral_slope_ratio=1.214 (target -1.2702 vs clean -1.0463) → blur 确定存在；glass_score=1.436 为 JPEG 高频残留伪影（wiener 核 corr glass=0.836、motion=0.538 已排除）",
+      "mean_shift=22.3/255 + variance_ratio=0.7294 + chroma_ratio=0.7748 + clipped_fraction=0.0176 完全由 brightness_brighten_shfit_RGB:1 + blur + JPEG 链解释，无需 saturation/contrast/gamma",
+      "residual_intensity_corr=-0.523 的 gamma_suspect 被推翻: 精确复现排除了任何残余非线性变换；该相关性来自 brightness 位移导致的高光裁剪 (clipped_fraction=1.76%)"
+    ],
+    "candidates_generated": 1,
+    "candidate_ranking": [
+      {
+        "rank": 1,
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "support_pairs_tested": 5,
+        "psnr_rgb_per_pair": ["inf", "inf", "inf", "inf", "inf"],
+        "ci_per_pair": ["10/10", "10/10", "10/10", "10/10", "10/10"],
+        "verdict": "ACCEPT — 与 R0 pipeline 逐项相同，独立复核像素级精确"
+      }
+    ],
+    "support_validation": {
+      "pair0": {"psnr_rgb": "inf", "ci": "10/10"},
+      "pair1": {"psnr_rgb": "inf", "ci": "10/10"},
+      "pair2": {"psnr_rgb": "inf", "ci": "10/10"},
+      "pair3": {"psnr_rgb": "inf", "ci": "10/10"},
+      "pair4": {"psnr_rgb": "inf", "ci": "10/10"},
+      "result": "5/5 对 support 像素级精确复现（PSNR=inf dB）；无任何候选可超过该上限，CHANGE 判据（>40 dB 或 +2 dB）无可达空间"
+    },
+    "test_candidate_calls": 5,
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "blur_gaussian", "severity": 3, "verdict": "LIKELY"},
+        {"function": "brightness_brighten_shfit_RGB", "severity": 1, "verdict": "LIKELY"},
+        {"function": "compression_jpeg", "severity": 4, "verdict": "LIKELY"}
+      ],
+      "rationale": "R0 pipeline 独立复核 5/5 support 对 PSNR=inf dB（CI 10/10，像素级精确）→ 盲识别确定性正确。R0 support_psnr 24.17<35 dB 应归因于 0.46M 模型 2-epoch 对严重退化（blur sev3 + JPEG sev4）的恢复容量上限，而非盲识别错误；任何修正候选只能降低复现 PSNR，故 NO_CHANGE，R1 pipeline 与 R0 逐项相同。"
+    }
+  }
+}

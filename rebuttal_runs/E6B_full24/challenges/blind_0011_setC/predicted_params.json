@@ -1,0 +1,57 @@
+{
+  "challenge_id": "blind_0011_setC",
+  "pipeline": [
+    {
+      "function": "blur_gaussian",
+      "severity": 4,
+      "verdict": "UNCERTAIN"
+    }
+  ],
+  "alternatives": [
+    {
+      "pipeline": [
+        {"function": "noise_gaussian_RGB", "severity": 1},
+        {"function": "blur_gaussian", "severity": 4}
+      ],
+      "function_family": "noise+blur",
+      "psnr_rgb": {
+        "pair0": 38.72,
+        "pair1": 37.5,
+        "pair2": 40.34,
+        "pair3": 38.77,
+        "pair4": 42.29,
+        "mean": 39.52
+      },
+      "ci_pass": "8/10 (pair0)",
+      "verdict": "UNCERTAIN",
+      "reason": "sigma<2 gate -> NO_NOISE main, but blur-only residual never reaches >45dB; pre-blur noise may exist. Add gaussian_RGB:1 improved pair0 37.64->38.72 and pair1 36.27->37.50 (impulse_pct_255 exact match) yet dropped pair2 41.10->40.34 and pair4 43.34->42.29; support-mean equal to blur-only (39.52 vs 39.42), CI slightly lower (42/50 vs 44/50) -> noise unconfirmed. If noise exists it must precede blur (physical order), making subtype statistically unidentifiable (SKILL: 54.7% ~ random)."
+    },
+    {
+      "pipeline": [
+        {"function": "noise_speckle", "severity": 1},
+        {"function": "blur_gaussian", "severity": 4}
+      ],
+      "function_family": "noise+blur",
+      "verify_signals": "PARTIAL (3/4; noise:sigma + blur signals matched, residual FWHM=14px best among noise types)",
+      "verdict": "UNCERTAIN",
+      "reason": "peeled vm_slope=0.157 (>0.01 speckle signal) and smallest structured-residual FWHM; unverified in PSNR mode (25-test budget exhausted)."
+    },
+    {
+      "pipeline": [
+        {"function": "blur_lens", "severity": 5}
+      ],
+      "function_family": "blur",
+      "psnr_rgb": 36.54,
+      "ci_pass": "8/10 (pair0)",
+      "verdict": "UNCERTAIN",
+      "reason": "Cross-family blur coverage per SKILL (gaussian<->lens MTF indistinguishable). lens:5 (disk r=8) 36.54dB < gaussian:4 37.64dB on pair0; gaussian:5 also below sev4 on pair4 (39.39 vs 43.34)."
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "ci_pass_rate": "8/10 (pair0); supports 7-10/10",
+    "mode": "PSNR (noise_prior sigma=1.11 < 2 -> NO_NOISE gate; signal checks used for noise candidates)",
+    "rationale": "Blur is dominant and robust: gm_ratio=0.2301, spectral_slope_ratio=1.4195, residual_anisotropy=1.2932 (<1.7 rules out motion), glass_score=0.0353 (<0.25 rules out glass). Severity scan on pair0: gaussian sev3=34.17, sev4=37.64, sev5=35.85; sev4 confirmed best also on pair4 (43.34 > sev5 39.39). Support pairs with blur_gaussian:4 give 36.27/37.64/38.75/41.10/43.34 dB (2 pairs >=40dB at CI 10/10), so subtype+severity are high-confidence. Compression ruled out: block_boundary=1.0039 (0% FP signal <1.1) and pre-blur JPEG masking test gave 36.54 < 37.64; unique_G=242 not <200. Global ruled out: mean_shift=-1.8, contrast weaken test collapsed to 24.62dB, saturation/contrast raw detectors negative; variance_ratio=0.8438 attributable to blur. Residual low-frequency structure (peeled spatial_corr=0.9962, FWHM 28-54px) is consistent with a small unmodeled pre-blur component (only remaining allowed category = noise) or generator-side kernel implementation difference. Noise evidence inconclusive: sigma_prior=1.11 (<2 NO_NOISE gate), peeled extreme_pct=80.55% is a known blur/JPEG artifact FP (SKILL rule: >50% & sigma<5 -> ignore IMPULSE), noise:sigma matched for gaussian_RGB/YCrCb/speckle/poisson sev1, but support PSNR with/without noise is a wash (39.52 vs 39.42) and CI favors blur-only (44/50 vs 42/50). Per 25-test hard budget stop, main pipeline kept minimal (blur_gaussian:4); noise candidates retained as alternatives with UNCERTAIN verdict for training-PSNR arbitration."
+  }
+}

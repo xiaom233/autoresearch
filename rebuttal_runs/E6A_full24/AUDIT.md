@@ -61,3 +61,9 @@ E6-A 使用 **Agent 盲识别 DC + 固定 Direct Swin+SG**（R0-only），不是
 3. **高 PSNR 来自 DC 准确率 + 重尾**：median 与 AutoIR 基本持平（−0.08 dB），少数场景规则/AutoIR 的灾难性错误拉低其 macro；E6-A rep2 GT 整链命中 15/24 vs 规则 5/24。
 4. **三组统计的 confound**：exp41 support 来自 DIV2K_valid，setA/setB 来自 DIV2K_train；最终 24×3 表需同时报告 full test 与“排除 exp41 的 5 张 support”的 common-test sensitivity，不能把 support 来源差当成 support-set 方差。
 5. 建议：后续 E6-B R1/R2 Agent 继续 worktree 隔离并逐批审计 transcript；如需严格干净表，可重跑 `blind_0001_rep2`（影响约 0.06 dB）。
+
+## 6. 2026-12-09 rep3 鲁棒性补跑（新增）
+
+- 新增独立 rep3：24 场景复用 rep1/rep2 同一 support（rep3 支持文件与 exp41 源 hash 一致），24 次 R0（固定 Direct Swin+SG）+ 2 次 R1（blind_0017 删 speckle、blind_0024 glass→gaussian 均 CHANGE）；R2 无触发。
+- fixed-LQ 选模 macro：rep3 DIV2K **27.773** / LSDIR **25.243**；三次 rep1/rep2/rep3 mean **27.694 / 25.241**，within-scenario SD 0.714/0.593 dB，max gap 13.043/10.854 dB（重尾仍在 blind_0009）。
+- rep3 R1 反思 21 NO_CHANGE / 2 CHANGE；按 support PSNR 仅 1 个场景选中 R1（blind_0024）。逐场景三次结果与分母见 `rebuttal_runs/DS1017_ROBUSTNESS/robustness_summary.md`。

@@ -1,0 +1,36 @@
+{
+  "challenge_id": "blind_0014_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [
+    ["brightness_brighten_shfit_HSV", 3],
+    ["compression_jpeg", 2]
+  ],
+  "pipeline": [
+    {"function": "brightness_brighten_shfit_HSV", "severity": 3, "verdict": "LIKELY"},
+    {"function": "compression_jpeg", "severity": 2, "verdict": "LIKELY"}
+  ],
+  "alternatives": [],
+  "analysis": {
+    "verdict": "LIKELY",
+    "tier": 1,
+    "mode": "PSNR (sigma=1.48<2; full_analysis_R1重跑信号与R0逐项一致)",
+    "signal_reinterpretation": [
+      "block_boundary=1.2246 (>1.05, 0%FP) → JPEG sev2 确认；unique_G=256/256 → 无额外量化步",
+      "mean_shift=+46.2 + clipped_fraction=0.1308 + contrast_spread_ratio=1.0235≈1 → brightness brighten 而非 contrast（variance_ratio=0.9494 的轻微下降由 13.1% 高光裁剪解释，contrast_from_variance=false）",
+      "saturation_chroma_ratio=1.2826>1 → HSV V-shift（V 提升使 chroma 比升高），区别于 RGB 均匀加性 shift（R0 中 RGB 变体 PSNR=21.14 已排除）",
+      "gm_ratio=1.0112 (≥0.85) + spectral_slope_ratio=0.9502 (<1.08) + FFT anisotropy=0.00 → 无 blur",
+      "noise_prior sigma=1.48<2 噪声门关闭；R0 peeled residual_std=0；本轮 5 对 support 像素级精确复现（MSE=0）→ 无 noise，sigma 边界值(接近2)被判据排除",
+      "residual_intensity_corr=-0.4486 的 gamma_suspect 标记为裁剪伪影：高光 13.1% 像素饱和至 255 使残差随强度下降；HSV brightness 精确复现（inf）证明无需 gamma/contrast 独立步",
+      "顺序物理约束：brightness(ISP, priority=0/2) 先于 JPEG 存储；反向顺序测试 22.76dB 证实裁剪区在 JPEG 前后不可交换"
+    ],
+    "support_validation": {
+      "pair0": "PSNR=inf (MSE=0, CI=10/10), exact",
+      "pair1": "PSNR=inf (MSE=0, CI=10/10), exact",
+      "pair2": "PSNR=inf (MSE=0, CI=10/10), exact",
+      "pair3": "PSNR=inf (MSE=0, CI=10/10), exact",
+      "pair4": "PSNR=inf (MSE=0, CI=10/10), exact"
+    },
+    "rationale": "R1 独立重跑 run_full_analysis 与 R0 信号逐项一致；R0 主链 [brightness_brighten_shfit_HSV:3, compression_jpeg:2] 在全部 5 对 support 上像素级精确重建（PSNR=inf, MSE=0, CI=10/10），证明该确定性管线即生成退化本身，severity 与顺序均唯一。顺序替代（JPEG 先→brightness 后）仅 22.76dB 被排除；无 blur/无 noise 由精确复现直接证明。support_psnr=27.26 (<35) 的信息论上限由退化自身的信息损失解释：13.1% 高光裁剪 + JPEG sev2 伪影，训练无法恢复被裁剪信息，并非参数误判。仿真已达 PSNR=inf 上限，任何候选无法满足 +2dB/+40dB 的 CHANGE 判据 → NO_CHANGE。"
+  }
+}

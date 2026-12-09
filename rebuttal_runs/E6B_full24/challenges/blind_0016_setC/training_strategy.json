@@ -1,0 +1,32 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "blur: blur_pca_ratio=2.525>2.5 (motion, 41%recall 0%FP) 确认类型, 但 verdict=UNCERTAIN (角度随机, 最佳仿真 PSNR=30.02 落 30-40 带; sev 3 vs 4 未定)",
+    "OCAB 门控不满足: residual_anisotropy=1.5553 < 1.7 (finetune_strategy §七 Tier A 要求 anisotropy>1.7 + motion, 0%FP), 故覆盖 full_analysis 的 OCAB+ws16 自动推荐, 用 Swin",
+    "compression: block_boundary=2.0311 (Tier S, 0%FP) → JPEG 确认; jpeg sev=2 LIKELY (jpeg:1/3 仿真 21.2/20.1 dB 明显更差)",
+    "global: variance_ratio=0.9218 但 contrast_from_variance=false, NO_GLOBAL (低 confidence), 方差下降由 blur 解释 → 无 contrast, 不启用 FiLM-GCM/ColorPre",
+    "noise: noise_prior_sigma=0.37/0.74<2 → NO_NOISE; extreme_pct=60.57 为 motion 结构化残差的已知假阳性 (spatial_corr=0.9925)",
+    "两步均为局部确定性退化 (motion+JPEG), 无 Tier S/A 组件触发信号 → 纯 Swin + SimpleGate (exp39 -32K, 8/9 安全) + Direct (exp37: 盲识别场景组件 0/24 胜)"
+  ],
+  "rationale": "管线判定为 blur_motion:3 + compression_jpeg:2 两步局部确定性退化。motion 类型由 PCA 2.525 高置信确认, 但 anisotropy=1.5553 未达 OCAB 的 0.%FP 门槛 (1.7), 且 blur severity/角度仍 UNCERTAIN, 组件风险大于收益; JPEG 虽 Tier S 确认但无对应专项组件。无 contrast (variance_ratio 下降由 blur 解释, NO_GLOBAL), 故不触发 FiLM-GCM/ColorPre。按信号门控默认纯 Swin + SimpleGate + Direct (lr=5e-4) 训练, 2 epoch 与其他挑战公平对齐。"
+}

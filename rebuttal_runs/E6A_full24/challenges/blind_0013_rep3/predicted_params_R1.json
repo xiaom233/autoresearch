@@ -1,0 +1,51 @@
+{
+  "challenge_id": "blind_0013_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["noise_speckle", 3], ["compression_jpeg", 2]],
+  "pipeline": [
+    {"function": "noise_speckle", "severity": 3, "verdict": "UNCERTAIN"},
+    {"function": "compression_jpeg", "severity": 2, "verdict": "LIKELY"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "noise_speckle", "severity": 4}, {"function": "compression_jpeg", "severity": 2}],
+      "function_family": "noise_speckle (severity +1)",
+      "evidence": "R1 pair0 PARTIAL: noise:sigma diff=40%; 仿真 sigma=3.34 vs 目标 2.59 (+29%), bb=1.2815 vs 1.3257 (-3.3%), dct_zero=0.5021 vs 0.5587 (-10%), mean_shift=-9.1 (目标 -6.9 过冲) → sev4 过强, 不如 sev3",
+      "status": "REJECTED"
+    },
+    {
+      "pipeline": [{"function": "compression_jpeg", "severity": 2}, {"function": "noise_speckle", "severity": 3}],
+      "function_family": "顺序反转 jpeg→noise",
+      "evidence": "R1 pair0 WEAK: noise:sigma diff=567%, compression:block_boundary diff=20% → JPEG 必须最后 (噪声先于存储)",
+      "status": "REJECTED"
+    },
+    {
+      "pipeline": [{"function": "noise_impulse", "severity": 2}, {"function": "compression_jpeg", "severity": 2}],
+      "function_family": "noise_impulse",
+      "evidence": "R1 pair0 PARTIAL: noise:sigma diff=40%; 仿真 mean_shift=-0.6 vs 目标 -6.9, variance_ratio=0.9431 vs 0.8426, residual_intensity_corr=-0.0678 vs 0.4809 → 无法解释内容依赖暗化, 排除 §B extreme_pct FP 建议",
+      "status": "REJECTED"
+    },
+    {
+      "pipeline": [{"function": "noise_gaussian_YCrCb", "severity": 3}, {"function": "compression_jpeg", "severity": 2}],
+      "function_family": "noise_gaussian_YCrCb",
+      "evidence": "R1 pair0 PARTIAL: noise:sigma diff=40%; peeled §B rgb_ratio=1.0547<1.4 且 ch_stds [20.0,20.3,21.1] 均衡 → 非 YCrCb",
+      "status": "REJECTED"
+    },
+    {
+      "pipeline": [{"function": "noise_poisson", "severity": 3}, {"function": "compression_jpeg", "severity": 2}],
+      "function_family": "noise_poisson",
+      "evidence": "R1 pair0 PARTIAL: noise:sigma diff=40%; peeled §B var_slope=-0.0093 (<1.0) 且 vm_slope=0.4935 指向乘性噪声 → 排除 Poisson",
+      "status": "REJECTED"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "SIGNAL (sigma=2.59; noise-coupled verification, PSNR 不适用)",
+    "ci_pass_rate": "N/A (SIGNAL mode)",
+    "rationale": "R1 信号重释: pair0 run_full_analysis 与 R0 完全复现 (仅 residual_intensity_corr 0.4804→0.4809 浮点微差): bb=1.3257, unique_G=256, dct_zero=0.5587, sigma=2.59, spatial_corr=0.5196, cross_ch=0.8935, RIC=0.4809, gm=1.5594, spectral_slope_ratio=0.9954, anisotropy=0, mean_shift=-6.9, clipped=0.0205, variance_ratio=0.8426, spread=0.9612, chroma=0.9647; peeled §B (§压jpeg2) 六项数值逐项复现 (extreme_pct=64.83 已知FP, vm_slope=0.4935, var_slope=-0.0093, spatial_corr=0.749, rgb_ratio=1.0547, cross=0.9169)。R0 未测的边界候选 5 个全部 ≤PARTIAL (speckle4/order-flip/impulse2/YCrCb3/poisson3), 无一达到 incumbent 的 MATCH; 内容依赖统计量判据: impulse2 仿真 ms=-0.6 vs -6.9 / vr=0.943 vs 0.843 / RIC=-0.07 vs 0.48 明确被拒, speckle4 sigma +29% 且 ms 过冲 -9.1 被拒。incumbent 在 R1 独立复核下 5/5 对 MATCH (pair0 + p1-p4)。Support PSNR 29.37 dB 反映 speckle 乘性噪声+JPEG 两步退化的恢复难度, 不构成信号层面的识别错误证据; noise 步骤按规则永不 LIKELY (seed 失配), overall 维持 UNCERTAIN。",
+    "support_validation": "noise_speckle:3,compression_jpeg:2 在 R1 独立 5 对验证 (pair0 round4, p1-p4 round5) 全部 verify_signals=MATCH (3✓/0✗: noise:sigma, noise:clean_residual, compression:block_boundary)",
+    "signal_reevaluation_summary": "12 类信号逐项复检, 无被忽略/误判/阈值边界信号能改变 R0 判决; 唯一此前未测边界 = speckle sev4 (向上) 与 5 个跨类型/顺序候选, 均被信号否决"
+  }
+}

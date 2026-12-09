@@ -1,0 +1,48 @@
+{
+  "challenge_id": "blind_0020_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [
+    ["brightness_brighten_gamma_RGB", 1],
+    ["blur_lens", 4],
+    ["saturate_weaken_HSV", 1],
+    ["contrast_weaken_scale", 2]
+  ],
+  "r1_pipeline": [
+    ["brightness_brighten_gamma_RGB", 1],
+    ["blur_lens", 4],
+    ["saturate_weaken_HSV", 1],
+    ["contrast_weaken_scale", 2]
+  ],
+  "support_psnr_r0": 15.89,
+  "candidates_tested": [
+    {"id": "R0_baseline", "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,saturate_weaken_HSV:1,contrast_weaken_scale:2", "pair_psnr": {"0": 25.29, "1": 17.15, "2": 26.99, "3": 21.86, "4": 23.15}, "mean": 22.89},
+    {"id": "A_no_sat_lens4", "pipeline": "brightness_brighten_gamma_RGB:1,blur_lens:4,contrast_weaken_scale:2", "pair_psnr": {"0": 24.99}, "mean": null},
+    {"id": "B_no_sat_gaussian4", "pipeline": "brightness_brighten_gamma_RGB:1,blur_gaussian:4,contrast_weaken_scale:2", "pair_psnr": {"0": 25.41}, "mean": null},
+    {"id": "C_gammaHSV_gaussian4", "pipeline": "brightness_brighten_gamma_HSV:1,blur_gaussian:4,contrast_weaken_scale:2", "pair_psnr": {"0": 25.70, "1": 16.35, "2": 27.34, "3": 24.82, "4": 20.76}, "mean": 22.99},
+    {"id": "D_shiftRGB_gaussian4", "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:4,contrast_weaken_scale:2", "pair_psnr": {"0": 23.48}, "mean": null},
+    {"id": "diag_gamma_only", "pipeline": "brightness_brighten_gamma_RGB:1", "pair_psnr": {"0": 14.94}, "mean": null, "note": "zero-pixel-population diagnostic: clean+gamma retains 0.146% zeros vs target 0.728% -> extra ~0.58pp zeros created by GT side, not by blur"}
+  ],
+  "test_candidate_calls": 14,
+  "best_validation": {
+    "best_candidate": "C_gammaHSV_gaussian4",
+    "pair_psnr": {"0": 25.70, "1": 16.35, "2": 27.34, "3": 24.82, "4": 20.76},
+    "mean_5pairs": 22.99,
+    "incumbent_mean_5pairs": 22.89,
+    "delta_mean": 0.11,
+    "delta_pair0": 0.41,
+    "change_criteria": "PSNR >40 dB or >=+2 dB vs previous round",
+    "criteria_met": false
+  },
+  "signal_sources": [
+    "variance_ratio: pair0 target 0.2482 vs R0 sim 0.2608 (5%<8%) -> contrast_weaken_scale:2 confirmed; all R1 candidates ~0.26",
+    "mean_shift: pair0 +16.5/255 (0.0647) vs R0 sim 15.5 (0.004 diff); shift_RGB overshoots (+0.0995, p0 23.48 dB worst); pair1 target +0.199 vs fixed-severity sim +0.076, gamma_HSV worsens pair1 (16.35 vs 17.15 dB) -> gamma_RGB:1 retained, pair1 gap attributed to per-pair severity/content",
+    "clipped_fraction 0.0073 = dark-side zeros: target 0.728% <=1 pixels vs clean+gamma 0.146% and ~0% in blur candidates; constant target-sim diff +0.727pp on pair0 (0.00-0.17pp other pairs) -> zero population is a GT-side artifact not reproducible by allowed functions (impulse/quantization/darken excluded: bb 1.0023, dctz 0.6989 vs sim 0.7001, §B extreme FP rule)",
+    "unique_G: target 108 vs blur-sim 140-153 (diff 37-45%) across pairs; no candidate reduces uG without breaking bb/dctz; uG<200->compression rule already invalid in severe-blur regime (R0 compression-free sim uG<200)",
+    "saturation_chroma_ratio: pair0 target 0.354 vs with-sat sim 0.2753 (over-desaturation) vs no-sat 0.3873; no-sat improves chroma stats but p0 PSNR 24.99 (-0.30) -> saturation retained at min severity 1",
+    "blur subtype: anisotropy pair0 1.9168 (>1.7) but pair1 1.6409; cepstral DT=gaussian; wiener kernel corr >0.85 for lens4 and gaussian4; gaussian4 vs lens4 p0 25.41 vs 24.99 (+0.42 dB within noise); blur_motion/blur_glass non-deterministic (np.random angle/shuffle) -> PSNR-mode verification invalid, no change",
+    "noise: R1 peeled_noise_check on gamma_HSV+gaussian4+contrast2 residual std=12.9, spatial_corr=0.9988, var_slope=-0.15, vm_slope=-0.018, extreme_pct=58.09% (SKILL FP rule: >50% + sigma<5 -> ignore IMPULSE), noise_prior 4.69 with blur-underestimate warning -> no independent noise",
+    "compression: block_boundary pair0 1.0023 / pair1 0.9984; dct_zero 0.6989 vs sim 0.7001; pre-blur JPEG q25 rejected in R0 (bb rises to 1.009, uG unchanged)"
+  ],
+  "reason": "R1 signal reinterpretation found no reproducible missing step and no candidate meeting the >40 dB or +2 dB criterion: best new candidate C (gamma_HSV:1 -> gaussian4 -> contrast_weaken_scale:2) scores 22.99 mean sim PSNR over the 5 support pairs vs 22.89 for the R0 pipeline (+0.11 dB; pair0 +0.41 dB; pair1 -0.80; pair4 -2.39). The dominant pair0 residual is a GT-side ~0.58pp exact-zero population plus unique_G 108 vs ~150, neither attributable to any allowed function under measured bb/dctz/noise constraints. R0 pipeline retained item-for-item (NO_CHANGE)."
+}

@@ -1,0 +1,35 @@
+{
+  "challenge_id": "blind_0015_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_glass", 1], ["brightness_darken_shfit_RGB", 3]],
+  "pipeline": [
+    {"function": "blur_glass", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "brightness_darken_shfit_RGB", "severity": 3, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 1}, {"function": "brightness_darken_shfit_RGB", "severity": 3}],
+      "psnr_pair0": 21.53,
+      "ci_pair0": "9/10",
+      "function_family": "blur_motion (blur-first)",
+      "note": "R1-T4 新抽样; hf_lf diff=2%, zero_crossing 9%, overshoot 1% 统计兼容, 但 PSNR 仅 21.53 (随机角度上限), 未达 +2dB, 仅作跨族备份"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 2}, {"function": "brightness_darken_shfit_RGB", "severity": 3}],
+      "psnr_pair0": 25.35,
+      "ci_pair0": "7/10",
+      "function_family": "blur_gaussian",
+      "note": "R1-T2 补齐 R0 未测的 sev2 确定性核; 25.35 << 40 (确定性核正确应 >40) → 排除为真解"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "PSNR (sigma=0.74 < 2; 最终含 glass 随机 shuffle, PSNR 上限由随机抽样决定)",
+    "support_psnr": {"pair0": 26.34, "pair1": 35.44, "pair2": 25.25, "pair3": 20.7, "pair4": 29.65},
+    "support_psnr_mean": 27.48,
+    "r0_support_psnr_mean": 27.47,
+    "rationale": "全局步维持 brightness_darken_shfit_RGB:3: mean_shift=-50.8 ≈ 加性 shift sev3 (0.2*255=51); variance_ratio=0.8269 + clipped_fraction=0.0208 与加性裁剪方差压缩一致, 乘性 HSV/gamma 暗化同幅度会把方差压到 ~0.3-0.5 (不符), 且 RGB:3-alone 实测 22.57 dB 且 hf_lf 偏低 0.110、零像素少 1.209pp → 必须有 blur 先于 shift. 模糊步: 确定性 gaussian/lens 全族 (gaussian1 两顺序 25.26/25.42, gaussian2 25.35, lens1 两顺序 25.43/25.30, lens2 25.15) 均 <<40 dB, 确定性核正确时应可完全复现 → 排除; brightness-only 22.57 亦排除. 剩余仅随机核: glass (R0 主候选, 5对 20.7-35.4) 与 motion (R1 blur-first 21.53 CI 9/10 统计兼容但 PSNR 不足; R0 brightness-first 21.9/21.5). motion 的 FFT anisotropy 在 R1 报告中缺省 (JSON 无该字段), 无法据此硬排除; 但 PSNR 与 CI 均不足以支持 CHANGE (CLAUDE.md: 禁止用 CI 替代 PSNR 做函数选择). compression 排除: JPEG sev1=quality25 会显著抬升 block_boundary 并大幅降低 unique_G, 而目标 bb=0.9944/unique_G=202 仅轻度变化; noise 排除: sigma=0.74/peeled 1.24 <2, extreme_pct=63.22% 为 blur 残差已知假阳性. 5对 support 复现均值 27.48 ≈ R0 27.47, 无候选达到 >40 dB 或 +2 dB → NO_CHANGE. UNCERTAIN 根因不变: glass/motion 随机核不可像素级复现, 交训练后 GT PSNR 仲裁."
+  }
+}

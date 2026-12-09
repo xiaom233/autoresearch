@@ -1,0 +1,33 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "全部 3 步 verdict 均为 UNCERTAIN（Tier 3），无 Tier S/A 信号 → 纯 Swin 兜底（finetune_strategy.md §七: 信号矛盾/低置信 → 纯 Swin + Direct）",
+    "variance_ratio=0.9869 ≈ 1.0, contrast_from_variance=false, spread_ratio=0.9762 → 无 contrast Tier A 信号，禁用 FiLM-GCM 与 ColorPre",
+    "residual_anisotropy=1.6024 < 1.7 且 blur_glass（glass_score=0.4626, 非 motion）→ 不启用 OCAB（§七: anisotropy>1.7 + motion 才触发）",
+    "step4 saturation_chroma_ratio=0.269 → saturate_weaken_YCrCb:2 存在，saturation 场景 ColorPre 有害（§七: saturation 上 -0.34）→ 不加 ColorPre",
+    "block_boundary=0.9917 < 1.05, unique_G=254 (ratio 0.992) → 无 JPEG（Tier S 信号未触发），无压缩专项组件",
+    "noise_prior sigma=0.74 < 2 → NO_NOISE，无噪声步骤",
+    "管线含全局退化（brightness_darken_gamma_RGB:5 + saturate_weaken_YCrCb:2）→ Direct 保守策略（§六 Step 1: 含全局退化 Direct 最安全；gamma sev 必须精确、组件无效）；SimpleGate 默认常开（exp39: -32K, 8/9 退化安全）"
+  ],
+  "rationale": "3 步管线为 gamma 全局暗化 + 轻度 glass 模糊 + YCrCb 饱和度削弱，per-step 全部 UNCERTAIN，无任何 Tier S/A 组件门控信号（variance_ratio≈1 无 contrast、anisotropy<1.7 且非 motion、无 JPEG/无噪声）。按 §七 信号门控，所有组件均不满足启用条件；全局退化主导的管线按 §六 选择 Direct。故采用纯 Swin (ws=8) + SimpleGate (默认常开安全) + Direct 从头训练，embed_dim=64，lr=5e-4，2 epoch，batch=16。"
+}

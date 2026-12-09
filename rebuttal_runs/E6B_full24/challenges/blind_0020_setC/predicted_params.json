@@ -1,0 +1,94 @@
+{
+  "challenge_id": "blind_0020_setC",
+  "pipeline": [
+    {
+      "function": "brightness_brighten_gamma_RGB",
+      "severity": 1,
+      "verdict": "UNCERTAIN",
+      "evidence": "mean_shift target +16.5/255=+0.0647; sim 15.5 (=0.0608); gamma family: intensity-dependent brightening supported by residual_intensity_corr=-0.236 and pair1 chroma amplification; alternatives gamma_HSV (0.0180 off), shfit_HSV (0.0254 off)"
+    },
+    {
+      "function": "blur_lens",
+      "severity": 4,
+      "verdict": "UNCERTAIN",
+      "evidence": "blur:spectral_slope diff=0.078 (<0.08) and wiener kernel corr>0.85 on pair0; lens 3/5 far worse; target slightly steeper slope (-1.4504 vs -1.3754) and lower gm (0.0989 vs 0.1112); gaussian:4 is the alternative (MTF indistinguishable per SKILL)"
+    },
+    {
+      "function": "saturate_weaken_HSV",
+      "severity": 1,
+      "verdict": "UNCERTAIN",
+      "evidence": "run_full_analysis flagged SATURATION_weaken (chroma 0.354); but sim chroma 0.2753 overshoots - no-sat variant gives 0.3873 (closer to target); kept at minimum severity; no-sat pipeline listed as top alternative"
+    },
+    {
+      "function": "contrast_weaken_scale",
+      "severity": 2,
+      "verdict": "UNCERTAIN",
+      "evidence": "variance_ratio target 0.2482 vs sim 0.2608 (5%<8%); stretch variant fails (mean 0.0125, vr 9%); contrast-after-saturation order required for mean_shift match"
+    }
+  ],
+  "alternatives": [
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_RGB", "severity": 1},
+        {"function": "blur_lens", "severity": 4},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "psnr": null,
+      "function_family": "no-saturation",
+      "signal_note": "chroma endpoint 0.3873 vs target 0.354 (candidate with sat: 0.2753); verify_signals 3/4 (mean_shift diff 0.0110)",
+      "verdict": "UNCERTAIN"
+    },
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_RGB", "severity": 1},
+        {"function": "blur_gaussian", "severity": 4},
+        {"function": "saturate_weaken_HSV", "severity": 1},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "psnr": null,
+      "function_family": "gaussian blur",
+      "signal_note": "spectral_slope diff 0.096 (lens: 0.078), wiener kernel matched; gaussian<->lens MTF indistinguishable per SKILL; primary blur family backup",
+      "verdict": "UNCERTAIN"
+    },
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_HSV", "severity": 1},
+        {"function": "blur_lens", "severity": 4},
+        {"function": "saturate_weaken_HSV", "severity": 1},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "psnr": null,
+      "function_family": "gamma HSV brightness",
+      "signal_note": "mean_shift diff 0.0180, blur+vr signals matched",
+      "verdict": "UNCERTAIN"
+    },
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_RGB", "severity": 1},
+        {"function": "quantization_median", "severity": 1},
+        {"function": "blur_lens", "severity": 4},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "psnr": null,
+      "function_family": "quantization",
+      "signal_note": "unique_G 152->134 (target 108) but dct_zero moves away (0.7103 vs 0.6989); weak evidence, pre-blur JPEG q25 rejected (uG unchanged, bb 1.009>1.0023)",
+      "verdict": "POOR"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "ci_pass_rate": "N/A (SIGNAL mode; CI/PSNR not computed - SKILL forbids PSNR-based decisions at measured sigma>=2)",
+    "mode": "SIGNAL (noise_prior sigma=2.47 proven to be a deterministic-pipeline artifact: identical 2.47 on a noise-free simulation)",
+    "rationale": "Pair0 best fit (verify_signals 4/4 MATCH, twice) = brightness_brighten_gamma_RGB:1 -> blur_lens:4 -> saturate_weaken_HSV:1 -> contrast_weaken_scale:2. Full-signal cross-check: block_boundary 1.0025 vs 1.0023, sigma 2.47 vs 2.47, vr 0.261 vs 0.248, mean_shift 15.5 vs 16.5, slope diff 0.078. No noise step: peeled §B residual is fully structured (spatial_corr 0.9986) and sigma identical on noise-free sim. No compression: bb 1.0023; pre-blur JPEG q25 raised bb to 1.009 and left unique_G unchanged; quantization_median:1 reduced uG only to 134 with dctz moving away. Residual uncertainties: target blur slightly stronger than lens:4 (no exact severity), saturation possibly absent (chroma 0.275 vs 0.354, no-sat 0.387), brightness family could be shift-type (target clip 0.0073, ric -0.236 fit shift better but shift variants fit mean/slope worse). unique_G 108 remains unexplained - our own compression-free simulation yields uG=152, invalidating the uG<200 compression rule in this severe-blur regime. Supports have different per-pair severities (pair1 full analysis: mean_shift +0.199, gm 0.373 vs pair0 +0.065, 0.099), so fixed-severity support mismatches are expected; identified function types remain consistent across pairs.",
+    "support_verification": {
+      "pair0": "MATCH (4/4: blur slope, wiener kernel, mean_shift, variance_ratio)",
+      "pair1": "PARTIAL (3/4; mean_shift diff=0.1230; pair1 brightness severity much higher: target ms +0.199)",
+      "pair2": "WEAK (1/4; wiener corr=0.843, mean 0.0086, vr 13%)",
+      "pair3": "WEAK (1/4; slope 0.095, mean 0.0669, vr 13%)",
+      "pair4": "WEAK (2/4; wiener corr=0.821, mean 0.0399)"
+    },
+    "noise_step": "absent (noise_6step_check recorded in reflection.json)",
+    "test_candidate_calls": 22
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "block_boundary=1.2246 (>1.1, Tier S, 0%FP) + dct_zero_ratio=0.5364 → compression_jpeg:2, JPEG sev<=2 属低难度, 无需专项组件",
+    "brightness_brighten_shfit_HSV:3 确定性精确匹配: pair0+4 support pairs 全部 PSNR=inf (MSE=0, 逐像素相同), mean_shift=+46.2, clipped_fraction=0.1308; saturation_chroma_ratio=1.2826 判别 HSV V-shift 而非 RGB (RGB 变体 PSNR=21.14 vs HSV=inf)",
+    "variance_ratio=0.9494 (~1.0) + contrast_detected_raw=false + contrast_spread_ratio=1.0235 → 不满足 contrast Tier A 门控, 不加 ColorPre / FiLM-GCM (实际全局退化为 brightness 而非 contrast)",
+    "peeled residual_std=0.0 / zero_ratio=1.0 → NO_NOISE; spectral_slope_ratio=0.9502 (<1.08 阈值), gm_ratio=1.0112 → BLUR_UNLIKELY; 无 motion 信号 → anisotropy 门控未触发, 不用 OCAB",
+    "无结构化局部 + contrast 组合 → FiLM-GCM 门控不满足; 两退化步骤均低难度 (brightness shift + JPEG sev2) → 纯 Swin + SimpleGate (默认常开, exp39 8/9 安全, 本挑战无 S5 motion 场景)"
+  ],
+  "rationale": "盲识别为 Tier 1 高置信确定性管线 (PSNR=inf 精确复现全部 5 对), 但退化本质是 HSV 亮度偏移 + 低严重度 JPEG, 均属低难度, finetune_strategy.md Step 0 推荐纯 Swin + SimpleGate; variance_ratio≈1.0 不满足 contrast Tier A 信号, 故不启用 ColorPre/FiLM-GCM; 无 motion 不启用 OCAB; 全局 brightness 为加性变换, 梯度干扰小且含全局退化, 选 Direct (安全兜底); 遵循 setC 指令默认纯 Swin + SimpleGate + Direct, 不使用 DualBranch/CSN/SCA/FPro; lr=5e-4, 2 epoch, batch=16 与基线公平对齐。"
+}

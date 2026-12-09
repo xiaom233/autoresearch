@@ -1,0 +1,737 @@
+{
+  "challenge_id": "blind_0011_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "block_boundary=1.0017 (<1.1, 0%FP 规则 → 无 JPEG)；unique_G=244 (>200 无明显量化)；dct_zero_ratio=0.827 低置信，不触发剥离",
+      "blur": "gm_ratio=0.1811 极低 → 强模糊；spectral_slope_ratio=1.325；residual_anisotropy=1.214 (<1.7, 非 motion)；glass_score=0.058 (<0.25, 非 glass) → gaussian (lens 为 MTF 不可区分替代)",
+      "noise": "noise_prior sigma=1.85 (<2 边界)；spatial_corr=0.758 / cross_ch_corr=0.960 很可能是 blur 残差污染 (FP_YCrCb_BLUR_JPEG)；信号矛盾 → Qwen 门控触发但不可用",
+      "global": "NO_GLOBAL；variance_ratio=0.857 可能由 blur 导致；mean_shift=-2.3/255 微弱；clipped_fraction=0.021 无重裁剪"
+    },
+    "qwen_gate": {
+      "available": false,
+      "triggered": true,
+      "reason": "sigma=1.85 边界且 step2 声称 GAUSSIAN_YCrCb sev5 与 sigma<2 矛盾"
+    },
+    "mode": "PSNR (sigma=1.85 < 2，初始判定无显著噪声，PSNR 可用)",
+    "suspected": [
+      "blur_gaussian (强, sev 4-5)"
+    ],
+    "ruled_out": [
+      "compression_jpeg (block_boundary 1.0017)",
+      "motion blur (anisotropy 1.214)",
+      "glass blur (glass_score 0.058)",
+      "global (step4 NO_GLOBAL)"
+    ],
+    "open_questions": [
+      "模糊严重度 (4 vs 5)",
+      "是否存在低强度噪声/JPEG 使 PSNR 达不到 >40",
+      "lens vs gaussian"
+    ]
+  },
+  "noise_6step_check": {
+    "note": "peeled_noise_check.py 在剥离 blur_gaussian:4 后的残差上测得 (§B 6步); 该残差被 target 的 255-clipping 区域污染 (极端值假阳性), 类型最终以 CI/饱和模式匹配判定",
+    "extreme_pct": 77.69,
+    "vm_slope": 0.0115,
+    "var_slope": 0.0958,
+    "spatial_corr": 0.9979,
+    "rgb_ratio": 1.028,
+    "cross_ch_corr": 0.7245,
+    "residual_std": 3.8,
+    "noise_prior_sigma_peeled": 3.71,
+    "diagnosis": "extreme_pct=77.69% 为已知假阳性 (peeled 残差含 clipping 结构, noise_prior sigma<5); var_slope=0.0958 排除 poisson; rgb_ratio=1.028 且各通道 std 相等 (R=3.8 G=3.9 B=3.8) → 非 YCrCb; vm_slope=0.0115>0.01 → speckle 提示; spatial_corr=0.9979 为 blur strip 残余结构. 关键证据: target 相对 blur-only 模拟多出 +1.37pp 255-饱和像素而 0-饱和几乎不变 (非对称) → 乘性(speckle)噪声特征而非加性; noise_speckle:1 模拟精确复现该饱和模式 (pct_255 diff=0.000) 且 PSNR 39.91 (跨 seed 稳定 ±0.01), 加性 gaussian_RGB:4 则使 pct_zero 超出 +2.1pp",
+    "final_type": "noise_speckle",
+    "final_severity": 1
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5",
+        "thinking": "gm_ratio=0.1811 极低(强模糊), spectral_slope_ratio=1.325; anisotropy=1.214<1.7 排除 motion, glass_score=0.058<0.25 排除 glass → DT 指向 gaussian; sev5 由 gm_ratio 推断"
+      },
+      "test_result": {
+        "psnr_rgb": 34.91,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "sev5 PSNR=34.91 (30-40 区间) → 强制 severity 扫描 ±1: 测 sev4 是否更优"
+      },
+      "test_result": {
+        "psnr_rgb": 35.61,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "sev4=35.61 > sev5=34.91 仍上升 → 按强制 severity 扫描继续测 sev3 (est-2)"
+      },
+      "test_result": {
+        "psnr_rgb": 33.93,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_lens:4",
+        "thinking": "gaussian 最优 sev4=35.61dB (30-40 区间, 未过40); DT gaussian↔lens MTF 不可区分 → 跨子类型对比测试 blur_lens:4"
+      },
+      "test_result": {
+        "psnr_rgb": 34.32,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_motion:4",
+        "thinking": "Round1 全覆盖要求 blur 至少3型 (gaussian/lens/motion); anisotropy=1.214<1.7 预测 motion 不应胜出, 但需控制测试排除跨族混淆"
+      },
+      "test_result": {
+        "psnr_rgb": 26.19,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_motion:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:4,blur_gaussian:4",
+        "thinking": "剥离 blur:4 后残差 std=3.8 且 spatial_corr=0.998 (平滑残差), clipped_fraction=0.0211 + target 的 255 饱和像素比 sim 多 ~1.2% → 模糊前存在大 sigma 加性噪声; gaussian:4 核衰减系数 ≈1/(sqrt(4pi)*4)=1/14.2, 反推 sigma_n≈54 ≈ sev4(51); rgb_ratio=1.03 等通道std → gaussian_RGB 而非 YCrCb; blind_challenge 强制 noise→blur 顺序"
+      },
+      "test_result": {
+        "psnr_rgb": 32.29,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_gaussian_RGB:4,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2,blur_gaussian:4",
+        "thinking": "gaussian_RGB:4 使 pct_zero 超出 target +2.1pp 但 pct255 恰好匹配(0.0) → target 只在高亮区饱和、暗区无饱和 → 乘性噪声特征; peeled §B vm_slope=0.0115>0.01 支持 speckle; 试 noise_speckle:2 (c=0.21)"
+      },
+      "test_result": {
+        "psnr_rgb": 37.91,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:2,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2,blur_gaussian:5",
+        "thinking": "speckle:2+blur:4 达 CI 10/10; 复核 blur severity: 有噪声时重扫 blur:5 确认 sev4 仍最优 (blur-only 时 sev5=34.91 < sev4=35.61)"
+      },
+      "test_result": {
+        "psnr_rgb": 36.77,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:2,blur_gaussian:5",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "speckle severity 扫描 (est=2): 测 speckle:1 确认 sev2 是否最优; vm_slope=0.0115 仅略超阈值, 低 severity 也需排除"
+      },
+      "test_result": {
+        "psnr_rgb": 39.92,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "复测同一管线 (新随机种子) 检验 PSNR 随 seed 波动幅度; 若稳定 ~39-40dB 则结构匹配真实"
+      },
+      "test_result": {
+        "psnr_rgb": 39.91,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "复测 blur-only 基线 (第一轮 35.61dB), 排查与 speckle:1+blur:4 (39.9dB) 反常差距 (加噪反而提高PSNR), 确认是否测量异常"
+      },
+      "test_result": {
+        "psnr_rgb": 35.61,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:5",
+        "thinking": "blur severity 在有噪声条件下最终对比: 已测 speckle2+blur5=36.77 < speckle2+blur4=37.91; 补测 speckle1+blur5 与最优 speckle1+blur4=39.91 对比"
+      },
+      "test_result": {
+        "psnr_rgb": 38.15,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:5",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "support pair1 复核最终候选 (pair0: speckle1+blur4 PSNR=39.91 CI 10/10)"
+      },
+      "test_result": {
+        "psnr_rgb": 42.17,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "support pair2 复核最终候选"
+      },
+      "test_result": {
+        "psnr_rgb": 41.16,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "support pair3 复核最终候选"
+      },
+      "test_result": {
+        "psnr_rgb": 42.78,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "support pair4 复核最终候选"
+      },
+      "test_result": {
+        "psnr_rgb": 42.77,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "R1基线复核: peeled vm_slope=0.0115>0.01 + intensity_var_corr=0.896 + 非对称255饱和(+1.37pp而0饱和不变) → 乘性speckle:1; gm_ratio=0.1811+spectral_slope_ratio=1.325+anisotropy=1.214<1.7 → blur_gaussian:4; 用signal模式建立R1基线判决"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=14.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "R1基线复核 pair1: 与pair0同管线(speckle:1+blur_gaussian:4), signal模式确认5对support判决分布"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=12.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "R1基线复核 pair2: 与pair0同管线(speckle:1+blur_gaussian:4), signal模式确认5对support判决分布"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=14.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "R1基线复核 pair3: 与pair0同管线(speckle:1+blur_gaussian:4), signal模式确认5对support判决分布"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=12.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "thinking": "R1基线复核 pair4: 与pair0同管线(speckle:1+blur_gaussian:4), signal模式确认5对support判决分布"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=12.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2,blur_gaussian:4",
+        "thinking": "R1噪声severity扫描(强制先于换类型): peeled vm_slope=0.0115仅略超0.01阈值, noise_prior sigma=1.85(blur下低估不可靠), peeled sigma=3.71 → speckle:2 是否使残余FWHM结构改善/信号更匹配"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=18.0px)"
+        ],
+        "pipeline": "noise_speckle:2,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:5",
+        "thinking": "R1模糊severity扫描: full_analysis DT 由 gm_ratio=0.1811 估计 blur sev=5, R0 依 PSNR 选 4(margin<1dB); signal模式残余FWHM=14px 提示确定性部分仍有余差 → 测 blur_gaussian:5 与 speckle:1 组合"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.206)",
+          "noise:structured_residual (FWHM=10.0px)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:5",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2,blur_gaussian:4",
+        "thinking": "R1噪声类型公平对照(修正R0的severity不公平: R0测gaussian_RGB:4 sigma=0.2过强): gaussian_RGB:2 sigma=0.1, 经blur4后可见sigma≈0.1/14≈0.007≈1.8/255 与target noise_prior 1.85相当; rgb_ratio=1.028排除YCrCb, var_slope=0.0958排除poisson; 检验加性对照能否改善FWHM结构/饱和模式"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:sigma"
+        ],
+        "mismatched_signals": [
+          "noise:structured_residual (FWHM=50.0px)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2,blur_gaussian:4",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 42.78,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 42.77,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 42.17,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 41.16,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 39.92,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "psnr_rgb": 39.91,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:5",
+      "psnr_rgb": 38.15,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_speckle:2,blur_gaussian:4",
+      "psnr_rgb": 37.91,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_speckle:2,blur_gaussian:5",
+      "psnr_rgb": 36.77,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:4",
+      "psnr_rgb": 35.61,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_gaussian:4",
+      "psnr_rgb": 35.61,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:5",
+      "psnr_rgb": 34.91,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_lens:4",
+      "psnr_rgb": 34.32,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 33.93,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:4,blur_gaussian:4",
+      "psnr_rgb": 32.29,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_motion:4",
+      "psnr_rgb": 26.19,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_speckle",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "blur_gaussian",
+        "severity": 4,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "PSNR+CI (sigma=1.85 边界; 含 speckle → 分布匹配为主判据, 噪声步骤永不 LIKELY)",
+    "rationale": "blur: gm_ratio=0.1811 + spectral_slope_ratio=1.325 → 强 blur; DT 排除 motion(anisotropy=1.214)/glass(0.058); 类型扫描 gaussian>lens(34.32)>motion(26.19); severity 扫描 4>5>3 (blur-only 35.61/34.91/33.93, 有噪声复核 4>5 一致) → blur_gaussian:4 (support 4/5 对 PSNR 41.16-42.78>40, pair0 39.91 受 speckle seed floor 限制, CI 10/10) → LIKELY. noise: 非对称 255-饱和 (+1.37pp 而 0-饱和不变) + vm_slope=0.0115 + 等通道 std → 乘性 speckle; speckle:1+blur:4 在 pair0 达 PSNR 39.91 / CI 10/10 且跨 seed 复测稳定 (39.91/39.92), speckle:2=37.91, gaussian_RGB:4=32.29, YCrCb 被 rgb_ratio=1.028 排除; 噪声 seed 失配 → UNCERTAIN. 无 JPEG (block_boundary=1.0017, CI block diff 0.001-0.005), 无 global (step4 NO_GLOBAL, CI 能量/纹理全匹配).",
+    "alternatives": [
+      {
+        "pipeline": "noise_speckle:2,blur_gaussian:4",
+        "psnr_rgb": 37.91,
+        "ci_pass": "10/10",
+        "reason": "同族 severity+1"
+      },
+      {
+        "pipeline": "noise_speckle:1,blur_gaussian:5",
+        "psnr_rgb": 38.15,
+        "ci_pass": "10/10",
+        "reason": "blur severity+1"
+      },
+      {
+        "pipeline": "noise_gaussian_RGB:4,blur_gaussian:4",
+        "psnr_rgb": 32.29,
+        "ci_pass": "8/10",
+        "reason": "跨族噪声替代 (加性对照)"
+      },
+      {
+        "pipeline": "blur_lens:4",
+        "psnr_rgb": 34.32,
+        "ci_pass": "7/10",
+        "reason": "跨族 blur 替代 (无噪声, MTF 不可区分)"
+      }
+    ],
+    "support_verification": {
+      "candidate": "noise_speckle:1,blur_gaussian:4",
+      "pair1": {
+        "psnr_rgb": 42.17,
+        "ci_pass": "8/10",
+        "decision": "ACCEPT"
+      },
+      "pair2": {
+        "psnr_rgb": 41.16,
+        "ci_pass": "10/10",
+        "decision": "ACCEPT"
+      },
+      "pair3": {
+        "psnr_rgb": 42.78,
+        "ci_pass": "8/10",
+        "decision": "ACCEPT"
+      },
+      "pair4": {
+        "psnr_rgb": 42.77,
+        "ci_pass": "10/10",
+        "decision": "ACCEPT"
+      }
+    }
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN, R0 support training PSNR=27.80",
+    "full_analysis_rerun": "R1 run_full_analysis 与 R0 一致 (block_boundary=1.0017, gm_ratio=0.1811, spectral_slope_ratio=1.3251, anisotropy=1.2144, glass_score=0.058, noise_prior sigma=1.85, variance_ratio=0.857); 仅 residual_intensity_corr 0.1248→0.1127",
+    "signal_reinterpretation": [
+      {
+        "signal": "verify_signals residual_autocorr_fwhm<4px (失配, FWHM=12-14px, 5/5 对)",
+        "reinterpretation": "阈值假设残差为纯噪声; 本挑战 noise→blur 顺序使目标与模拟的 speckle 实现不同 seed, 残差 = blur_sigma4(clean*(n_true-n_sim)), 经 sigma=4 高斯模糊的白噪声自相关 FWHM 期望 ~7px, 受亮度调制与亮部裁剪偏置放大至 12-14px → 该阈值对 noise→blur 管线物理不可达, 非错误证据",
+        "conclusion": "PARTIAL (3✓/1✗) 即正确管线在 seed 失配下的预期上限"
+      },
+      {
+        "signal": "peeled intensity_var_corr=0.8964 + vm_slope=0.0115>0.01 + 非对称饱和 (+1.37pp 255, 0-饱和不变)",
+        "reinterpretation": "方差随强度增长且亮部单侧裁剪 → 乘性噪声; 公平加性对照 gaussian_RGB:2 (post-blur 可见 sigma≈0.1/14.2≈1.8/255 ≈ noise_prior 1.85) 残差 FWHM=50.0px >> speckle:1 的 14.0px → 排除加性. R0 的 gaussian_RGB:4 (sigma=0.2) 属过强不公平对照, 本轮修正",
+        "conclusion": "noise_speckle 类型确认"
+      },
+      {
+        "signal": "noise_prior sigma=1.85 (blur 衰减后可见) / peeled sigma=3.71 (含裁剪偏置上界) / speckle:2 → FWHM 18>14 且 PSNR 37.91<39.91",
+        "reinterpretation": "可见噪声水平与 speckle:1 经 blur:4 衰减一致; severity+1 反而劣化",
+        "conclusion": "severity=1 确认"
+      },
+      {
+        "signal": "DT 由 gm_ratio=0.1811 估计 blur sev5 (边界) vs signal mode blur:5 → blur:spectral_slope diff=0.206>0.08 失配, verdict 降为 WEAK (2✓/2✗)",
+        "reinterpretation": "blur:4 的 spectral_slope+wiener_kernel 在 5/5 对匹配, blur:5 引入确定性失配",
+        "conclusion": "blur_gaussian:4 确认"
+      },
+      {
+        "signal": "block_boundary=1.0017 (0%FP 规则), unique_G=244>200, dct_zero_ratio=0.827",
+        "reinterpretation": "dct_zero_ratio 偏低为 blur 平滑导致的全图低 DCT 活动; 无 8x8 块边界; R0 support CI block diff≤0.005",
+        "conclusion": "维持无 JPEG, 不列入 R1 候选"
+      },
+      {
+        "signal": "mean_shift=-2.3/255, variance_ratio=0.857, contrast_spread_ratio=0.905, clipped_fraction=0.0211",
+        "reinterpretation": "mean_shift 远低于阈值; 方差下降可由 blur+speckle 解释; 2.1% 裁剪由 speckle 亮部裁剪切合解释",
+        "conclusion": "维持 NO_GLOBAL"
+      }
+    ],
+    "candidate_ranking_signal_mode": [
+      {"rank": 1, "pipeline": "noise_speckle:1,blur_gaussian:4", "role": "baseline (R0)", "pair0_verdict": "PARTIAL (3✓/1✗)", "fwhm_px": 14.0, "pairs_tested": 5, "conclusion": "KEEP"},
+      {"rank": 2, "pipeline": "noise_speckle:2,blur_gaussian:4", "role": "noise severity+1", "pair0_verdict": "PARTIAL (3✓/1✗)", "fwhm_px": 18.0, "pairs_tested": 1, "conclusion": "worse (FWHM 18>14; R0 PSNR 37.91<39.91)"},
+      {"rank": 3, "pipeline": "noise_gaussian_RGB:2,blur_gaussian:4", "role": "additive fair-severity control", "pair0_verdict": "PARTIAL (3✓/1✗)", "fwhm_px": 50.0, "pairs_tested": 1, "conclusion": "rejected (FWHM 50 >> 14)"},
+      {"rank": 4, "pipeline": "noise_speckle:1,blur_gaussian:5", "role": "blur severity+1", "pair0_verdict": "WEAK (2✓/2✗)", "fwhm_px": 10.0, "pairs_tested": 1, "conclusion": "rejected (blur:spectral_slope diff=0.206)"}
+    ],
+    "support_verification_signal_mode": {
+      "candidate": "noise_speckle:1,blur_gaussian:4",
+      "pair0": {"verdict": "PARTIAL", "matched": ["blur:spectral_slope", "blur:wiener_kernel", "noise:sigma"], "mismatch": "noise:structured_residual FWHM=14.0px"},
+      "pair1": {"verdict": "PARTIAL", "matched": ["blur:spectral_slope", "blur:wiener_kernel", "noise:sigma"], "mismatch": "noise:structured_residual FWHM=12.0px"},
+      "pair2": {"verdict": "PARTIAL", "matched": ["blur:spectral_slope", "blur:wiener_kernel", "noise:sigma"], "mismatch": "noise:structured_residual FWHM=14.0px"},
+      "pair3": {"verdict": "PARTIAL", "matched": ["blur:spectral_slope", "blur:wiener_kernel", "noise:sigma"], "mismatch": "noise:structured_residual FWHM=12.0px"},
+      "pair4": {"verdict": "PARTIAL", "matched": ["blur:spectral_slope", "blur:wiener_kernel", "noise:sigma"], "mismatch": "noise:structured_residual FWHM=12.0px"},
+      "summary": "5/5 对 PARTIAL (3✓/1✗), 基线非 WEAK; 无候选使多数对由 WEAK→PARTIAL/MATCH 改善"
+    },
+    "test_candidate_calls": 8,
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "noise_speckle", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "blur_gaussian", "severity": 4, "verdict": "LIKELY"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "blur:4 与 speckle:1 在 signal mode 下 5/5 对匹配 blur:spectral_slope/wiener_kernel/noise:sigma; 唯一失配 residual FWHM 为 noise→blur 物理必然; 3 个新候选 (speckle:2, blur:5, gaussian_RGB:2) 均未优于基线 → NO_CHANGE, 维持 R0 管线"
+    }
+  }
+}

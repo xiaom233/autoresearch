@@ -1,0 +1,907 @@
+{
+  "challenge_id": "blind_0018_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED: block_boundary=1.387 (>1.05, 0%FP), dct_zero_ratio=0.705, unique_G=256 (no quantization)",
+      "blur": "BLUR_UNLIKELY: gm_ratio=1.465 (noise/target-sharpen inflated), spectral_slope_ratio=0.997 (<1.08), FFT anisotropy=0.0",
+      "noise": "noise_prior sigma=1.48 (very low, far below sev1 sigma~12.75); spatial_corr=0.85/cross_ch=0.83 likely JPEG block artifacts; GAUSSIAN_YCrCb label unreliable",
+      "global": "variance_ratio=2.668, mean_shift=-5.4, saturation_chroma_ratio=2.26, clipped_fraction=0.147 -> contrast_strengthen + saturate_strengthen"
+    },
+    "mode": "PSNR (sigma=1.48 < 2)",
+    "suspected": [
+      "compression_jpeg",
+      "contrast_strengthen_scale",
+      "saturate_strengthen_HSV",
+      "possibly no noise"
+    ],
+    "ruled_out": [
+      "blur (spectral_slope_ratio=0.997)",
+      "quantization (unique_G=256)",
+      "brightness (mean_shift 0.021 < 0.08)"
+    ]
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "Qwen/API 不可用，Step 0.5 门控跳过；sigma=1.48<2 且信号矛盾(JPEG 块伪影抬高相关信号)，依据 SKILL 规则判 NO_NOISE 后以 peeled_noise_check 复核"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_HSV:1,compression_jpeg:2",
+        "thinking": "block_boundary=1.387->JPEG; variance_ratio=2.668+saturation_chroma_ratio=2.26->contrast+saturation strengthen; sigma=1.48->no noise. Order A: global before JPEG"
+      },
+      "test_result": {
+        "psnr_rgb": 14.2,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_HSV:1,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:3,compression_jpeg:2",
+        "thinking": "single global (category uniqueness): variance_ratio=2.668 calibrates contrast_strengthen sev>=2; chroma 2.26 consistent with contrast scaling. Test scale sev3 + jpeg2"
+      },
+      "test_result": {
+        "psnr_rgb": 19.68,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:3,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:1,compression_jpeg:2",
+        "thinking": "target has MORE dark clipping + LESS bright clipping than contrast_scale sev3 sim -> sigmoid stretch per severity semantics (c=2): pushes midtones to extremes asymmetrically. variance_ratio=2.668 & chroma 2.26 consistent with per-channel stretch. Test stretch sev1 + jpeg2"
+      },
+      "test_result": {
+        "psnr_rgb": 14.05,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:1,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "Control: block_boundary=1.387 (0%FP) JPEG confirmed; test JPEG-only baseline to measure how much of target variance/chroma signals JPEG alone explains"
+      },
+      "test_result": {
+        "psnr_rgb": 14.38,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2,compression_jpeg:2",
+        "thinking": "variance_ratio=2.668 could be driven by saturation strengthening (RGB spread up, clipped_fraction=0.147); contrast_stretch:1 profile var=0.898 rules out stretch; test saturate_HSV sev2 + jpeg2"
+      },
+      "test_result": {
+        "psnr_rgb": 11.0,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:2,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:2,compression_jpeg:2",
+        "thinking": "contrast_scale sev3+jpeg2 gave best PSNR 19.68; sev3 under-clips dark vs target; test sev2 (c=1.7) after ruling out stretch(var=0.898) and satHSV2(chroma=4.09,mean=-38)"
+      },
+      "test_result": {
+        "psnr_rgb": 18.22,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:2,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2,contrast_strengthen_scale:2",
+        "thinking": "Test order: JPEG storage BEFORE contrast editing (same priority-2 shuffle). If contrast applied after JPEG, block artifacts amplified -> block_boundary target 1.387 > jpeg-only 1.158"
+      },
+      "test_result": {
+        "psnr_rgb": 18.04,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:2,contrast_strengthen_scale:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:3,compression_jpeg:3",
+        "thinking": "target variance_ratio 2.668 > scale2 sim 2.045 -> need scale sev3 (c=2.1); target block_boundary 1.387 >> scale2+jpeg2 sim 1.063 -> JPEG stronger, test sev3 (q=12)"
+      },
+      "test_result": {
+        "psnr_rgb": 19.8,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:3,compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,compression_jpeg:3",
+        "thinking": "target chroma_ratio=2.262 ~= YCrCb sat sev1 scale c=2.0; contrast_scale cannot reach chroma 2.26 without over-clipping; test satYCrCb:1 + jpeg:3 (target bb 1.387 needs stronger jpeg)"
+      },
+      "test_result": {
+        "psnr_rgb": 14.33,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,compression_jpeg:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_YCrCb:1,compression_jpeg:2",
+        "thinking": "var/chroma gap analysis: cscale2 needs +chroma (1.58->2.26) and +var (2.05->2.67); add mild YCrCb saturation (c=2, mean-preserving) -> hypothesis: TWO global steps contrast+satYCrCb then jpeg2"
+      },
+      "test_result": {
+        "psnr_rgb": 17.44,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_YCrCb:1,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,compression_jpeg:2",
+        "thinking": "single-global hypothesis: satYCrCb sev2 (c=3) creates channel-separation clipping (dark+bright) and variance inflation without huge luminance mean shift; test profile vs target var2.668/chroma2.262/clip0.147"
+      },
+      "test_result": {
+        "psnr_rgb": 14.03,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:2,compression_jpeg:2",
+        "thinking": "stretch sev1 (c=2) nearly identity (fixed pts 0.5m,2m, var=0.898); c=4 (sev2) strongly bimodalizes midtones -> var up + clip up + per-channel chroma up; re-test stretch at sev2"
+      },
+      "test_result": {
+        "psnr_rgb": 18.6,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:2,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:2",
+        "thinking": "stretch sev2 profile: var 1.84, chroma 1.65, mean -7.6, clip 0.056 -> all still below target (2.668/2.262/-5.4/0.147); stretch sev3 (c=6) should raise var/clip/chroma toward target"
+      },
+      "test_result": {
+        "psnr_rgb": 20.97,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:4",
+        "thinking": "stretch3+jpeg2 profile close (var2.44 vs 2.67, chroma2.06 vs 2.26, mean-6.4 vs -5.4, clip0.104 vs 0.147) but bb 1.035 vs target 1.387 and dzr 0.589 vs 0.705 -> JPEG stronger; test jpeg sev4"
+      },
+      "test_result": {
+        "psnr_rgb": 21.46,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:5",
+        "thinking": "stretch3+jpeg4: bb 1.255 vs target 1.387, dzr 0.688 vs 0.705, clip 0.108 vs 0.147 -> test jpeg sev5 (q5) to close block-boundary/zero-ratio gap"
+      },
+      "test_result": {
+        "psnr_rgb": 22.35,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "stretch3+jpeg5: var/chroma/mean/bb near target but clip still low (0.108 vs 0.147) and impulse_total off; severity sweep upward: stretch sev4 (c=8) raises clip/var/chroma"
+      },
+      "test_result": {
+        "psnr_rgb": 26.94,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:5,contrast_strengthen_stretch:4",
+        "thinking": "stretch4+jpeg5 signal profile matches nearly exactly (var2.696 vs 2.668, chroma2.282 vs 2.262, clip0.151 vs 0.147, spread identical) but PSNR only 26.9 -> test other priority-2 order: JPEG storage first then contrast editing"
+      },
+      "test_result": {
+        "psnr_rgb": 16.65,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:5,contrast_strengthen_stretch:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "support verification pair1: same predicted pipeline; check PSNR/CI consistency across content"
+      },
+      "test_result": {
+        "psnr_rgb": 27.69,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:4",
+        "thinking": "severity scan ±1 on jpeg for stretch4: jpeg4 (q8) vs jpeg5 (q5); stretch4+jpeg5 gave CI10/10 PSNR26.9; check if jpeg4 lifts PSNR while keeping block metrics"
+      },
+      "test_result": {
+        "psnr_rgb": 21.87,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "support verification pair2: same predicted pipeline; cross-content consistency check"
+      },
+      "test_result": {
+        "psnr_rgb": 23.79,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "support verification pair3: same predicted pipeline; cross-content consistency check"
+      },
+      "test_result": {
+        "psnr_rgb": 26.66,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "support verification pair4: same predicted pipeline; cross-content consistency check"
+      },
+      "test_result": {
+        "psnr_rgb": 25.45,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "noise hypothesis: residual std ~11.5 after best deterministic peel ~= gaussian sev1 sigma 12.75; generator order noise before global; compare signals vs noiseless stretch4+jpeg5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:1,contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:5,compression_jpeg:5",
+        "thinking": "R1 severity 上界检查: R0 stretch4 统计 profile var2.696/chroma2.282/clip0.151 已略高于 target(2.668/2.262/0.147), stretch5(c=10) 应进一步放大 var/clip/chroma; 验证单调性并确认 sev4 为峰值"
+      },
+      "test_result": {
+        "psnr_rgb": 23.2,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:5,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "R1 support 验证 pair0: 保留 R0 管线基线; 信号来源 spread_ratio=1.3082 精确一致 + var2.696 vs 2.668 + chroma2.282 vs 2.262 + clip0.151 vs 0.147 + bb1.369 vs 1.387"
+      },
+      "test_result": {
+        "psnr_rgb": 26.94,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "R1 support 验证 pair1: 跨内容一致性 (该对 block_boundary=1.906/mean_shift=-22.2 与 pair0 差异大, 检验同一管线的信号匹配稳定性)"
+      },
+      "test_result": {
+        "psnr_rgb": 27.69,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "R1 support 验证 pair2: 跨内容一致性 (R0 该对 PSNR 最低 23.79, 检验低 PSNR 是否由内容依赖的 JPEG q=5 舍入放大致残差)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.79,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "R1 support 验证 pair3: 跨内容一致性检验"
+      },
+      "test_result": {
+        "psnr_rgb": 26.66,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "thinking": "R1 support 验证 pair4: 跨内容一致性检验"
+      },
+      "test_result": {
+        "psnr_rgb": 25.45,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 27.69,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 27.69,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 26.94,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 26.94,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 26.66,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 26.66,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 25.45,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 25.45,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 23.79,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "psnr_rgb": 23.79,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:5,compression_jpeg:5",
+      "psnr_rgb": 23.2,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:5",
+      "psnr_rgb": 22.35,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:4",
+      "psnr_rgb": 21.87,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:4",
+      "psnr_rgb": 21.46,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:3,compression_jpeg:2",
+      "psnr_rgb": 20.97,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:3,compression_jpeg:3",
+      "psnr_rgb": 19.8,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:3,compression_jpeg:2",
+      "psnr_rgb": 19.68,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:2,compression_jpeg:2",
+      "psnr_rgb": 18.6,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:2,compression_jpeg:2",
+      "psnr_rgb": 18.22,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "compression_jpeg:2,contrast_strengthen_scale:2",
+      "psnr_rgb": 18.04,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_YCrCb:1,compression_jpeg:2",
+      "psnr_rgb": 17.44,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "compression_jpeg:5,contrast_strengthen_stretch:4",
+      "psnr_rgb": 16.65,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "compression_jpeg:2",
+      "psnr_rgb": 14.38,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,compression_jpeg:3",
+      "psnr_rgb": 14.33,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:2,saturate_strengthen_HSV:1,compression_jpeg:2",
+      "psnr_rgb": 14.2,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:1,compression_jpeg:2",
+      "psnr_rgb": 14.05,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,compression_jpeg:2",
+      "psnr_rgb": 14.03,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:2,compression_jpeg:2",
+      "psnr_rgb": 11.0,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    }
+  ],
+  "noise_6step_check": {
+    "source": "peeled_noise_check.py on final candidate contrast_strengthen_stretch:4,compression_jpeg:5 (pair0)",
+    "residual_std": 11.5,
+    "extreme_pct": 87.57,
+    "zero_ratio": 0.7509,
+    "vm_slope": 3.4044,
+    "var_slope": -0.0185,
+    "spatial_corr": 0.6493,
+    "rgb_ratio": 1.07,
+    "cross_ch_corr": 0.8045,
+    "noise_prior_sigma": 2.97,
+    "diagnosis": "NO_NOISE: 75% 像素精确一致; 残差为结构化 JPEG 量化差异 (spatial_corr=0.65, ivc=0.93), noise_prior sigma 2.97 低于 sev1 sigma=12.75; 加入 noise_gaussian_RGB:1 后 variance_ratio/chroma/clip 偏离目标 (2.601/2.164/0.142 vs target 2.668/2.262/0.147, 无噪声仿真 2.696/2.282/0.151), 支持无附加噪声",
+    "notes": "extreme_pct/zero_ratio 被 clipping 边界效应放大, 非 impulse 噪声 (已知 JPEG 残差假阳性)"
+  },
+  "validation_support": {
+    "candidate": "contrast_strengthen_stretch:4,compression_jpeg:5",
+    "pairs": [
+      {
+        "pair": 0,
+        "psnr_rgb": 26.94,
+        "ci_pass": "10/10"
+      },
+      {
+        "pair": 1,
+        "psnr_rgb": 27.69,
+        "ci_pass": "10/10"
+      },
+      {
+        "pair": 2,
+        "psnr_rgb": 23.79,
+        "ci_pass": "10/10"
+      },
+      {
+        "pair": 3,
+        "psnr_rgb": 26.66,
+        "ci_pass": "10/10"
+      },
+      {
+        "pair": 4,
+        "psnr_rgb": 25.45,
+        "ci_pass": "10/10"
+      }
+    ],
+    "signal_profile_pair0": {
+      "target": {
+        "variance_ratio": 2.6684,
+        "mean_shift": -5.4,
+        "chroma_ratio": 2.2615,
+        "clipped_fraction": 0.1471,
+        "spread_ratio": 1.3082
+      },
+      "simulated": {
+        "variance_ratio": 2.6964,
+        "mean_shift": -5.3,
+        "chroma_ratio": 2.2821,
+        "clipped_fraction": 0.1509,
+        "spread_ratio": 1.3082
+      }
+    },
+    "severity_scan": "stretch: sev2 18.60dB(CI6/10), sev3(jpeg5) 22.35(CI8/10), sev4(jpeg5) 26.94(CI10/10); jpeg: sev4 21.87(CI10/10), sev5 26.94(CI10/10); 顺序 jpeg->stretch 16.65(CI3/10, unique_G=117) 排除; unique_G=256 确认 JPEG 在最后",
+    "psnr_gap_note": "确定性管线复现 PSNR 24-28dB (<40), 但 5 对支持图全部 CI 10/10 且直方图/块效应信号误差 <3%; 残差 11.5 RMS 为结构化量化差异 (75% 像素精确一致), 邻域 severity 均显著变差, 判断为生成端编码/舍入差异所致, 不改变函数与 severity 结论; 按 PSNR<30 规则 verdict 记 UNCERTAIN"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "contrast_strengthen_stretch",
+        "severity": 4,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "compression_jpeg",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "pair0 信号: block_boundary=1.387(0%FP→JPEG); variance_ratio=2.668/spread=1.308/clip=0.147/mean=-5.4/chroma=2.26 经 15+ 候选消元: 排除 blur(spectral 0.997)、quantization(unique_G=256)、brightness(mean 位移过小且 gamma 会降低方差)、contrast_scale(chroma 达不到 2.26, mean 仅 -1~-2)、contrast_stretch sev1/2(方差 0.90/1.84)、sat 单独(chroma 超或 var/clip 不足); contrast_strengthen_stretch:4 + compression_jpeg:5 同时命中 var 2.696/mean -5.3/chroma 2.282/clip 0.151/spread 1.3082(精确) 与 block 指标, 5 对支持图 CI 10/10。PSNR 24-28dB 未达 40 (疑似编码实现/舍入差异, 残差 75% 像素为零、结构化), 按规则标 UNCERTAIN",
+    "alternatives": []
+  },
+  "reflection_R1": {
+    "trigger": "R0 训练 NaN（support PSNR 18.86 dB，checkpoint 不可用）。按指令仅做 DC 信号重释，不做模型 residual 诊断；training_strategy.json 未修改。",
+    "signal_reinterpretation": [
+      {
+        "signal": "run_full_analysis 重跑 pair0 (full_analysis_R1.json)",
+        "finding": "全部信号与 R0 一致：block_boundary=1.3874 (0%FP→JPEG)、unique_G=256、spectral_slope_ratio=0.9968、variance_ratio=2.6684、spread_ratio=1.3082、chroma_ratio=2.2615、clipped_fraction=0.1471、mean_shift=-5.4、noise_prior_sigma=1.48",
+        "conclusion": "无被 R0 漏读的阈值边界/二阶信号；Step1/3/4 结论稳定"
+      },
+      {
+        "signal": "blur: gm_ratio=1.465 vs spectral_slope_ratio=0.9968",
+        "finding": "target spectral_slope -0.9182 vs clean -0.9211（diff 0.0017）；gm_ratio 抬升来自对比度拉伸+JPEG 梯度增加，非模糊；stretch4+jpeg5 仿真 slope=-0.9165 与 target 仅差 0.0017",
+        "conclusion": "blur 排除（距 1.08 阈值极远），不测试 blur 候选"
+      },
+      {
+        "signal": "brightness: mean_shift=-5.4 (raw 检测为 true)",
+        "finding": "同一管线 pair0 mean_shift=-5.4 而 pair1=-22.2，随图像内容变化；库内 brightness 函数最小位移为 ±0.1×255=25.5 级恒定偏移，与内容依赖的均值漂移不符",
+        "conclusion": "brightness 排除；均值漂移来自 per-channel sigmoid 拉伸的数据依赖特性"
+      },
+      {
+        "signal": "saturation: chroma_ratio=2.2615 (raw 检测为 true)",
+        "finding": "stretch4 单独仿真 chroma=2.2821（target 反而低 0.9%），per-channel stretch 自身即可产生高色度比；任何 saturate_strengthen（最小 c=2/3）都会显著过冲，saturate_weaken（最小 0.6-0.7×）会显著不足",
+        "conclusion": "saturation 步排除，chroma 信号由 stretch 的逐通道曲线解释"
+      },
+      {
+        "signal": "noise: noise_prior sigma=1.48 + peeled_noise_check R1 复核",
+        "finding": "target、无噪仿真、加噪仿真的 wavelet sigma 均为 1.48（q=5 JPEG 伪影底噪，非真实噪声）；peeled residual RMS=11.5、zero_ratio=0.7509、spatial_corr=0.6493、cross_ch_corr=0.8045、ivc=0.9255、wavelet sigma=2.97 ≪ gaussian sev1 σ=12.75；残差 25% 非零部分为 8×8 块尺度且跨通道高度相关（0.80）",
+        "conclusion": "无 additive noise 步；§B IMPULSE(extreme_pct=87.57%) 为已知 JPEG/clipping 假阳性（sigma<5 场景）"
+      },
+      {
+        "signal": "残差结构 vs q=5 JPEG 放大效应",
+        "finding": "无噪确定性残差 75% 像素精确一致，剩余 25% 为块尺度、跨通道相关结构化差异，非白噪声随机分布；compression_jpeg:5 对应 quality=5 极低码率，会把亚 LSB 的实现级差异（float 均值精度/uint8 截断舍入）放大为块级量化差异",
+        "conclusion": "24-28dB 的 PSNR 缺口归因于生成端实现级舍入差异被 q=5 JPEG 放大，不是任何库函数可表达的新退化步"
+      },
+      {
+        "signal": "候选空间约束（blind_challenge 生成器）",
+        "finding": "used_cats 禁止同类别出现两次 → 全局步至多 1 个；单全局 + JPEG，顺序 global→JPEG（JPEG→global 顺序 R0 实测 16.65dB CI3/10 已排除）；R0 已覆盖 stretch sev1-4、scale sev2-3、sat 变体、jpeg sev2-5 及顺序对换",
+        "conclusion": "候选空间已穷尽，唯一未被测的相邻点是 stretch5 上界（R1 已补测，更差）"
+      }
+    ],
+    "candidate_ranking": [
+      {
+        "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+        "pair0_psnr": 26.94,
+        "support_psnr": [26.94, 27.69, 23.79, 26.66, 25.45],
+        "ci": "10/10 × 5 pairs",
+        "decision": "KEEP",
+        "note": "R1 五对复现与 R0 完全一致；统计 profile 误差 ≤3%（spread 1.3082 精确一致）"
+      },
+      {
+        "pipeline": "contrast_strengthen_stretch:5,compression_jpeg:5",
+        "pair0_psnr": 23.20,
+        "ci": "9/10",
+        "decision": "REJECT",
+        "note": "R1 新增 severity 上界检查：c=10 使 var/clip/chroma 过冲（target 三项均低于 stretch4 仿真），PSNR -3.74dB；确认 sev4 为峰值"
+      },
+      {
+        "pipeline": "noise_gaussian_RGB:1,contrast_strengthen_stretch:4,compression_jpeg:5",
+        "pair0_verdict": "verify_signals MATCH (R0 round23)",
+        "decision": "REJECT",
+        "note": "无 WEAK→PARTIAL/MATCH 改善空间：无噪基线在相同信号集上同等匹配，加噪后统计 profile 更偏离 target（var 2.601/chroma 2.164 vs 2.668/2.262），且 peeled 残差结构化非白噪声；规则禁止仅凭 PSNR 接受/拒绝噪声候选，本候选无信号级改善证据"
+      }
+    ],
+    "support_validation": {
+      "pipeline": "contrast_strengthen_stretch:4,compression_jpeg:5",
+      "pairs": [
+        {"pair": 0, "psnr_rgb": 26.94, "ci_pass": "10/10"},
+        {"pair": 1, "psnr_rgb": 27.69, "ci_pass": "10/10"},
+        {"pair": 2, "psnr_rgb": 23.79, "ci_pass": "10/10"},
+        {"pair": 3, "psnr_rgb": 26.66, "ci_pass": "10/10"},
+        {"pair": 4, "psnr_rgb": 25.45, "ci_pass": "10/10"}
+      ],
+      "mean_psnr": 26.11,
+      "signal_profile_pair0": {
+        "target": {"variance_ratio": 2.6684, "mean_shift": -5.4, "chroma_ratio": 2.2615, "clipped_fraction": 0.1471, "spread_ratio": 1.3082, "block_boundary": 1.3874, "dct_zero_ratio": 0.7054},
+        "simulated": {"variance_ratio": 2.6964, "mean_shift": -5.3, "chroma_ratio": 2.2821, "clipped_fraction": 0.1509, "spread_ratio": 1.3082, "block_boundary": 1.3690, "dct_zero_ratio": 0.7109}
+      },
+      "noise_6step_check_R1": {
+        "source": "peeled_noise_check.py on contrast_strengthen_stretch:4,compression_jpeg:5 (pair0)",
+        "residual_std": 11.5,
+        "extreme_pct": 87.57,
+        "zero_ratio": 0.7509,
+        "vm_slope": 3.4044,
+        "var_slope": -0.0185,
+        "spatial_corr": 0.6493,
+        "rgb_ratio": 1.07,
+        "cross_ch_corr": 0.8045,
+        "ivc": 0.9255,
+        "wavelet_sigma": 2.97,
+        "diagnosis": "NO_NOISE：残差高度结构化（spatial_corr=0.65、cross_ch_corr=0.80、75% 像素精确零），wavelet sigma 2.97 低于 gaussian sev1=12.75；extreme_pct 假阳性由 clipping/JPEG 边界效应放大"
+      },
+      "psnr_gap_note": "确定性管线 5 对 PSNR 23.79-27.69 未达 40dB，但 CI 全 10/10、spread 精确一致、var/chroma/clip 误差 <3%；缺口与残差结构均指向 q=5 JPEG 放大实现级舍入差异，而非函数/severity 错误；按 PSNR<30 规则维持 UNCERTAIN"
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "contrast_strengthen_stretch", "severity": 4, "verdict": "UNCERTAIN"},
+        {"function": "compression_jpeg", "severity": 5, "verdict": "UNCERTAIN"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "R1 信号重释（pair0 复跑 + peeled 复核 + 生成器候选空间约束）未发现可改变函数/severity 的新证据。纯确定性候选无 >40dB 或相对 R0 +2dB 者（stretch5 仅 23.20dB）；噪声/impulse 候选无 WEAK→PARTIAL/MATCH 信号改善且被 peeled 残差结构否决。5 对 support 复现 R0（平均 26.11dB，CI 10/10×5）→ NO_CHANGE，pipeline 与 R0 逐项相同。",
+      "training_note": "R0 训练 NaN 与 DC 预测无因果证据关联（support PSNR 18.86 来自不可用 checkpoint），按指令不改动 training_strategy.json；该训练失败属策略层面（GCM）问题。"
+    }
+  }
+}

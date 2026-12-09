@@ -1,0 +1,428 @@
+{
+  "challenge_id": "blind_0007_setC",
+  "qwen_gate": {
+    "available": false,
+    "triggered": true,
+    "reason": "sigma=6.18 in boundary (2,10); Qwen/API unavailable per instructions"
+  },
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=1.003 (<1.05), unique_G=256/256 ratio=1.0, dct_zero_ratio=0.0459; should_still_test for mild JPEG",
+      "blur": "BLUR_UNLIKELY: gm_ratio=2.293 (noise-destroyed, unusable), spectral_slope target=-1.0632 vs clean=-1.0602 (ratio=1.0029 << 1.08), FFT anisotropy=0.00, pca=0.0",
+      "noise": "SPECKLE sigma=6.18: intensity_var_corr=0.9072 (variance scales with intensity), spatial_corr=0.0076, cross_channel_corr=0.0073, impulse_zero_ratio=0.1472",
+      "global": "NO_GLOBAL: variance_ratio=1.0242, mean_shift=-1.2, saturation_chroma_ratio=1.0747, clipped_fraction=0.0378"
+    },
+    "suspected": [
+      "noise_speckle sev~2 (c=0.21 multiplicative -> sigma ~ 0.21*mean_intensity ~ 6-7)"
+    ],
+    "ruled_out": [
+      "compression_jpeg (block_boundary 1.003, unique_G 256)",
+      "blur (spectral_slope_ratio 1.003)",
+      "global contrast/brightness/saturation"
+    ],
+    "mode": "SIGNAL (sigma=6.18)"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2",
+        "thinking": "R1: main hypothesis. run_full_analysis: sigma=6.18 + intensity_var_corr=0.9072 (var scales with intensity) + low spatial/cross-channel corr -> multiplicative speckle; sev2 c=0.21 -> sigma ~ 0.21*mean ~ 6-7 dB matches noise_prior"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=44%)"
+        ],
+        "pipeline": "noise_speckle:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3",
+        "thinking": "R2: severity scan +1 (WEAK sigma diff 44% at sev2). Speckle c=0.28; check if stronger multiplicative noise closes the sigma gap"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=84%)"
+        ],
+        "pipeline": "noise_speckle:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R3: severity scan -1. sev3 worsened (84%), so simulated sigma at sev2 was above target; try c=0.14 which should approach noise_prior 6.18"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "R4: cross-family control. Speckle:1 matched (sigma+clean residual). Test additive RGB gaussian baseline: additive noise should mismatch sigma (0.05*255=12.75) and would not show multiplicative variance-intensity coupling (full_analysis intensity_var_corr=0.9072)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,compression_jpeg:1",
+        "thinking": "R5: compression overlay control (failure risk MISS_COMP_BY_NOISE). block_boundary=1.003 and unique_G=256 argue against JPEG; if JPEG existed, adding jpeg:1 should improve block_boundary/dct match vs speckle-only"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=84%)",
+          "compression:block_boundary (diff=37%)"
+        ],
+        "pipeline": "noise_speckle:1,compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "Support p1 recheck: final candidate noise_speckle:1 (pair0 MATCH sigma+clean residual; pair0 fingerprint intensity_var_corr=0.9072/vm_slope=6.29)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "Support p2 recheck: final candidate noise_speckle:1 (pair0 MATCH; support p1 MATCH)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "Support p3 recheck: final candidate noise_speckle:1 (pair0/p1/p2 MATCH)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "Support p4 recheck: final candidate noise_speckle:1 (pair0/p1/p2/p3 MATCH)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "thinking": "R1 hidden-blur hypothesis: run_full_analysis gm_ratio=2.2927 is noise-destroyed (not usable), spectral_slope_ratio=1.0029 could hide mild blur because noise flattens slope while blur steepens it (cancellation); FP_blur_risk flagged; R0 never tested a blur overlay. Physical order constraint noise(brightness,prio0)->blur(prio1) => noise_speckle:1 then blur_gaussian:1. If GT has no blur, blur signals (spectral_slope/Wiener) will mismatch while noise sigma/clean_residual stay matched."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=91%)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:1",
+        "thinking": "R1 YCrCb alternative: peeled residual rgb_ratio=1.4298 (>1.4 mapping threshold) and noise_prior sigma_per_channel ratio>1.4 on 2/5 support pairs; BUT cross_ch_corr=0.0073-0.036 (<<0.12) across all 5 pairs argues against chroma-space noise, and per-channel std order R>G>B tracks channel brightness (speckle per-RGB-channel signature). Signal test: YCrCb sev1 sigma must be within 20% and residual FWHM<4px, else reject."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=56%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 YCrCb severity scan (+1, mandatory after WEAK sev1): x_distortion noise_gaussian_YCrCb sev1 sigma_l=0.05 already yields RGB-effective stds [~26,16,26] (B elevated by 1.773*Cb), whereas target residual ch_stds [20.2,17.2,14.1] have B lowest; sev2 raises sigma_l to 0.06 AND chroma ratio to 1.45 -> RGB-effective sigma grows monotonically, so sigma diff must worsen if sev1 was already too high. Expect worse -> reject YCrCb family at all available severities."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=127%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 final-candidate 5-pair support revalidation (fresh seed): noise_speckle:1 is the consensus type (run_full 5-pair: SPECKLE 4/5 high-conf + pair4 borderline scaled=0.2833 vs 0.3; multiplicative intensity_var_corr 0.867-0.965 all pairs; additive gaussian rejected by scaled corr; YCrCb rejected at sev1/2 sigma 56%/127%; blur overlay rejected by noise sigma 91% mismatch). Expected: sigma within 20% + residual FWHM<4px (R0 5/5 MATCH)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 final-candidate 5-pair support revalidation (fresh seed): noise_speckle:1 is the consensus type (run_full 5-pair: SPECKLE 4/5 high-conf + pair4 borderline scaled=0.2833 vs 0.3; multiplicative intensity_var_corr 0.867-0.965 all pairs; additive gaussian rejected by scaled corr; YCrCb rejected at sev1/2 sigma 56%/127%; blur overlay rejected by noise sigma 91% mismatch). Expected: sigma within 20% + residual FWHM<4px (R0 5/5 MATCH)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 final-candidate 5-pair support revalidation (fresh seed): noise_speckle:1 is the consensus type (run_full 5-pair: SPECKLE 4/5 high-conf + pair4 borderline scaled=0.2833 vs 0.3; multiplicative intensity_var_corr 0.867-0.965 all pairs; additive gaussian rejected by scaled corr; YCrCb rejected at sev1/2 sigma 56%/127%; blur overlay rejected by noise sigma 91% mismatch). Expected: sigma within 20% + residual FWHM<4px (R0 5/5 MATCH)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 final-candidate 5-pair support revalidation (fresh seed): noise_speckle:1 is the consensus type (run_full 5-pair: SPECKLE 4/5 high-conf + pair4 borderline scaled=0.2833 vs 0.3; multiplicative intensity_var_corr 0.867-0.965 all pairs; additive gaussian rejected by scaled corr; YCrCb rejected at sev1/2 sigma 56%/127%; blur overlay rejected by noise sigma 91% mismatch). Expected: sigma within 20% + residual FWHM<4px (R0 5/5 MATCH)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 final-candidate 5-pair support revalidation (fresh seed): noise_speckle:1 is the consensus type (run_full 5-pair: SPECKLE 4/5 high-conf + pair4 borderline scaled=0.2833 vs 0.3; multiplicative intensity_var_corr 0.867-0.965 all pairs; additive gaussian rejected by scaled corr; YCrCb rejected at sev1/2 sigma 56%/127%; blur overlay rejected by noise sigma 91% mismatch). Expected: sigma within 20% + residual FWHM<4px (R0 5/5 MATCH)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [],
+  "psnr_ranking_note": "All candidates verified in SIGNAL mode (sigma=6.18 >= 2); PSNR intentionally not used because noise seed mismatch makes pixel-level PSNR invalid.",
+  "noise_6step_check": {
+    "source": "peeled_noise_check.py on pair0 target-clean residual (no deterministic degradation to strip: compression/blur/global all ruled out)",
+    "extreme_pct": 55.57,
+    "zero_ratio": 0.0567,
+    "vm_slope": 6.2902,
+    "var_slope": -6.7262,
+    "spatial_corr": 0.3718,
+    "rgb_ratio": 1.4298,
+    "cross_ch_corr": 0.01,
+    "intensity_var_corr_run_full_analysis": 0.9072,
+    "intensity_scaled_var_corr": 0.5528,
+    "noise_prior_sigma_target": 6.18,
+    "residual_std": 17.4,
+    "diagnosis": "SPECKLE. vm_slope=6.29 >> 0.005 (variance scales with mean^2, multiplicative); var_slope=-6.73 < 1.0 (not Poisson); cross_ch_corr=0.010 << 0.12 with rgb_ratio=1.43 borderline (not YCrCb; channel std spread R20.2/G17.2/B14.1 follows content, and speckle multiplies each RGB channel independently); intensity_var_corr=0.9072 + scaled 0.5528 > 0.3 => multiplicative, not additive gaussian (additive would give intensity_var_corr ~ 0). NOTE: extreme_pct=55.57% is an artifact of the signed residual (res<=0 counts all negative diffs) — the SKILL-known §B false positive; verify_signals' clean-residual check (extreme<5, FWHM<4px, spatial struct) matched on target minus simulated-speckle residual => no impulse, no blur/JPEG structure."
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_speckle",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "Single degradation: speckle noise sev1 (c=0.14 multiplicative). Evidence: (1) run_full_analysis noise verdict SPECKLE (sigma=6.18, intensity_var_corr=0.9072, scaled_var_corr=0.5528, cross_ch_corr=0.0073); (2) peeled §B vm_slope=6.29 >> 0.005; (3) test_candidate noise_speckle:1 MATCH on pair0 (sigma within 20% + clean residual FWHM<4px); severity scan speckle:2 sigma diff 44%, speckle:3 84% => sev1 is the only match; (4) cross-family noise_gaussian_RGB:1 also passes sigma check (wavelet sigma alone not type-discriminative) but fails multiplicative fingerprint by construction (additive noise has no variance-intensity coupling; target intensity_var_corr=0.9072) => gaussian kept only as statistical alternative; (5) no compression: block_boundary=1.003, unique_G=256, dct_zero_ratio=0.0459, and speckle+jpeg:1 overlay mismatches block_boundary by 37%; (6) no blur: spectral_slope_ratio=1.0029 (<<1.08), FFT anisotropy=0.00, and clean residual of speckle-fit has FWHM<4px; (7) no global: variance_ratio=1.024, mean_shift=-1.2, saturation_chroma_ratio=1.0747. Support recheck: pairs 1-4 all MATCH with noise_speckle:1. Verdict UNCERTAIN (not LIKELY) because sigma>=2 signal mode forbids LIKELY and noise seed mismatch prevents PSNR confirmation. Qwen gate unavailable.",
+    "qwen_gate": {
+      "available": false
+    },
+    "support_recheck": "pairs 0-4 all MATCH (noise:sigma + noise:clean_residual) for noise_speckle:1"
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 34.42 dB); mandatory R1 reflection",
+    "mode": "SIGNAL (sigma>=2; PSNR invalid due to noise seed mismatch)",
+    "signal_reread_R1": [
+      {"signal": "pair0 run_full_analysis rerun", "value": "identical to R0: bb=1.003, unique_G=256, SPECKLE sigma=6.18, intensity_var_corr=0.9072, scaled=0.5528, slope_ratio=1.0029, anisotropy=0.00, vr=1.0242, ms=-1.2", "interpretation": "no new/misread signal; R0 baseline stable"},
+      {"signal": "5-pair intensity_var_corr (proper, uses clean intensity)", "value": "0.9072 / 0.8674 / 0.9329 / 0.9649 / 0.8993 (pairs 0-4)", "interpretation": "variance grows with intensity on ALL pairs"},
+      {"signal": "5-pair intensity_scaled_var_corr corr(I,var/I)", "value": "0.5528 / 0.3650 / 0.7108 / 0.6495 / 0.2833", "interpretation": "4/5 >0.3 => SPECKLE (var ~ I^2). pair4 at 0.2833 is a borderline POISSON label by 0.017; pair4 has 9.84% heavy clipping which truncates multiplicative variance at the bright end. Uniform-pipeline-across-pairs prior => content artifact, consensus SPECKLE"},
+      {"signal": "5-pair vm_slope (peeled, cov(mean^2,var) of 16x16 residual patches)", "value": "6.29 / 30.48 / 10.52 / 35.56 / 1.23", "interpretation": "all >>0.005 => multiplicative speckle signature on every pair"},
+      {"signal": "peeled extreme_pct and IMPULSE auto-label", "value": "55.57 / 54.73 / 57.70 / 53.49 / 53.92 %", "interpretation": "ARTIFACT: compute_sb6 counts (res<=0)|(res>=255) on a signed 0-255 residual, so ~50% is a structural floor. 55% impulse would be physically implausible. verify_signals does not count sb6 extreme as a pass/fail signal. Not impulse"},
+      {"signal": "peeled ivc (intensity_var_corr in peeled script)", "value": "0.5757 / 0.5783 / 0.5805 / 0.5770 / 0.5825", "interpretation": "ARTIFACT: it correlates the residual channel-mean with each residual channel, which equals ~1/sqrt(3)=0.577 for independent per-channel noise. NOT multiplicative evidence (R0's step2 fingerprint above is the valid one)"},
+      {"signal": "peeled var_slope", "value": "-6.73 / -3.85 / -6.66 / -4.96 / -7.25", "interpretation": "binned by the residual's own gray value, not by image intensity -> not the valid Poisson criterion; Poisson rejected via the proper scaled-corr fingerprint instead"},
+      {"signal": "5-pair cross_channel_corr / rgb_ratio / residual ch_stds", "value": "cross 0.0007-0.036 (<<0.12); rgb_ratio 1.06-1.43 inconsistent; ch_stds unequal, B lowest (pair0 [20.2,17.2,14.1], pair4 [25.4,22.6,17.9])", "interpretation": "not YCrCb (YCrCb elevates B via 1.773*Cb and raises inter-channel correlation); unequal per-channel residual std contradicts additive gaussian (equal sigma)"},
+      {"signal": "5-pair block_boundary / unique_G", "value": "bb 0.990 / 0.993 / 0.997 / 0.990 / 1.002; unique_G 256/255/255/256/255", "interpretation": "no JPEG (0% FP rule, threshold 1.1), no quantization"},
+      {"signal": "5-pair gm_ratio / spectral_slope_ratio / anisotropy", "value": "gm 2.29-3.73 (noise-destroyed); slope_ratio 0.991-0.999; anisotropy 0.00", "interpretation": "no blur; R1 blur overlay test independently rejected the hidden-blur hypothesis"},
+      {"signal": "5-pair variance_ratio / mean_shift", "value": "vr 1.0242 / 1.052 / 1.030 / 1.069 / 1.0449; ms -1.2 / -0.7 / -0.6 / -0.9 / -2.6 (<3.57 threshold)", "interpretation": "no brightness, no contrast; vr inflation consistent with noise"},
+      {"signal": "5-pair saturation_chroma_ratio", "value": "1.0747 / 1.8282 / (pair2 below 1.15) / 1.5259 / 1.2041", "interpretation": "pairs1/3 raw-detected but noise-corrected (saturation_from_noise=true); pair4 1.2041 marginal with 9.84% clipping; pair0 1.0747 below threshold -> no global saturation step (uniform-pipeline prior and 4/5 NO_GLOBAL)"}
+    ],
+    "candidates_R1": [
+      {"rank": 1, "pipeline": "noise_speckle:1", "mode": "signal", "support_result": "pairs0-4 MATCH 5/5 (R1 fresh seeds, rounds 13-17); R0 also 5/5", "decision": "KEEP"},
+      {"rank": 2, "pipeline": "noise_speckle:1,blur_gaussian:1", "mode": "signal", "pair0_result": "PARTIAL 3 matched / 1 mismatched: matched blur:spectral_slope + blur:wiener_kernel + noise:clean_residual; mismatched noise:sigma diff=91%", "interpretation": "blur_gaussian sev1 is kernel sigma=1.0, which already suppresses the HF noise that the target retains (noise_prior sigma=6.18). No severity below 1 exists, so the sigma gap cannot be closed by scanning; the matched blur checks are non-discriminative (target spectral slope equals clean slope; sev1 shifts it far less than the 0.08 tolerance; Wiener corr is loose at sev1). Hidden-blur hypothesis rejected at all severities", "decision": "REJECT"},
+      {"rank": 3, "pipeline": "noise_gaussian_YCrCb:1", "mode": "signal", "pair0_result": "WEAK: noise:clean_residual matched, noise:sigma diff=56%", "decision": "REJECT"},
+      {"rank": 4, "pipeline": "noise_gaussian_YCrCb:2", "mode": "signal", "pair0_result": "WEAK: noise:sigma diff=127% (severity scan: worse than sev1)", "interpretation": "YCrCb RGB-effective sigma grows monotonically with severity (sigma_l 0.05->0.06, chroma ratio 1->1.45); sev1 is the minimum, so the scan is exhausted; B-channel elevation contradicts the target's lowest B std; family rejected at all available severities", "decision": "REJECT"},
+      {"rank": 5, "pipeline": "noise_gaussian_RGB:1", "mode": "signal", "pair0_result": "MATCH (sigma + clean_residual)", "interpretation": "wavelet sigma is type-agnostic (Haar HH MAD approx sigma/2: additive gaussian sev1 12.75 -> ~6.4 vs target 6.18); the multiplicative scaled-corr fingerprint (0.365-0.711 on 4/5 pairs) rejects additive as primary; kept only as statistical alternative", "decision": "ALTERNATIVE"}
+    ],
+    "candidate_ranking": ["noise_speckle:1", "noise_speckle:1,blur_gaussian:1", "noise_gaussian_YCrCb:1", "noise_gaussian_YCrCb:2", "noise_gaussian_RGB:1"],
+    "support_validation_R1": {
+      "full_analysis_5pair": "compression none 5/5; blur none 5/5; noise SPECKLE 4/5 high-confidence + pair4 borderline POISSON (0.2833 vs 0.3, 9.84% clipping); global none 4/5 + pair4 marginal saturation (1.2041 vs 1.15) -> consensus speckle, single step, no global",
+      "test_candidate_5pair_final_pipeline": "noise_speckle:1 MATCH on pairs 0,1,2,3,4 with fresh R1 seeds (rounds 13-17), matched noise:sigma + noise:clean_residual on every pair",
+      "new_candidates": "tested on pair0 only: both fail for structural reasons (blur destroys retained HF noise at every severity; YCrCb RGB-effective sigma monotonically too large), so no CHANGE majority could arise; total test_candidate calls in R1 = 8 (<=15)"
+    },
+    "final_decision_R1": {
+      "decision": "NO_CHANGE",
+      "pipeline": [{"function": "noise_speckle", "severity": 1, "verdict": "UNCERTAIN"}],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "No R1 candidate improves the signal match; all alternative families (blur overlay, YCrCb, additive gaussian as primary) are rejected by decisive signals; the multiplicative speckle fingerprint is consistent across the 5-pair support; fresh-seed revalidation of the final pipeline is MATCH 5/5. Support PSNR 34.42 dB is consistent with a correct speckle:1 ID given the 2-epoch budget. UNCERTAIN per sigma>=2 rule (no LIKELY/GOOD for noise; seed mismatch precludes PSNR arbitration)."
+    }
+  }
+}

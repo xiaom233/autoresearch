@@ -1,0 +1,48 @@
+{
+  "challenge_id": "blind_0002_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [
+    ["noise_gaussian_YCrCb", 2]
+  ],
+  "pipeline": [
+    {
+      "function": "noise_gaussian_YCrCb",
+      "severity": 2,
+      "verdict": "UNCERTAIN"
+    }
+  ],
+  "alternatives": [
+    {
+      "pipeline": [
+        {
+          "function": "noise_gaussian_RGB",
+          "severity": 2,
+          "verdict": "POOR"
+        }
+      ],
+      "evidence": "verify_signals 工具检查通过 (sigma/FWHM) 但 §B 通道签名不符: 模拟 rgb_ratio=1.066 vs target 1.587, cross_ch_corr=0.010 vs 0.299, ch_stds 均匀 (23.9/24.3/22.8) vs target B>R>G (31.5/22.4/35.5)",
+      "function_family": "noise_gaussian_rgb"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 2,
+    "mode": "SIGNAL (§B 指纹 + 5-pair verify_signals; noise_prior sigma=14.3-16.8 > 2)",
+    "ci_pass_rate": "N/A (SIGNAL 模式)",
+    "decision_basis": "R1 信号重释 + 4 个新候选全部 WEAK/§B 类型级失配 + 保留管线 5/5 support MATCH; 多数对无 WEAK→PARTIAL/MATCH 改善 → NO_CHANGE",
+    "r1_new_candidates": [
+      {"pipeline": "noise_poisson:2", "result": "WEAK (sigma diff=51%); §B ccc=0.0008 vs 0.299, vm_slope=+24.2 vs -5.77, ch_stds R18.3/G18.1/B13.9 (均匀) vs B>R>G", "verdict": "REJECT"},
+      {"pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:2", "result": "WEAK (sigma diff=95%, block_boundary diff=66%); §B residual_std 12.6 vs 30.4, zero_ratio 0.0328 vs 0.0145, ccc 0.652 vs 0.299", "verdict": "REJECT"},
+      {"pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:1", "result": "WEAK (sigma diff=92%, block_boundary diff=48%)", "verdict": "REJECT"},
+      {"pipeline": "noise_impulse:1", "result": "WEAK (sigma diff=93%); §B zero_ratio=0.99 vs 0.0145, ccc=0.0014 vs 0.299, extreme_pct=99.5 vs 51.27", "verdict": "REJECT"}
+    ],
+    "support_validation_R1": {
+      "pairs": ["pair0", "pair1", "pair2", "pair3", "pair4"],
+      "results": ["MATCH", "MATCH", "MATCH", "MATCH", "MATCH"]
+    },
+    "fingerprint_pair0": "YCrCb:2 模拟 §B: residual_std 30.4/30.4, rgb_ratio 1.5869/1.5868, ch_stds R31.6/G22.4/B35.5 vs R31.5/G22.4/B35.5, extreme_pct 51.28/51.27, spatial_corr 0.379/0.377, ccc 0.3001/0.2994, ivc 0.5282/0.5282, zero_ratio 0.0145/0.0145, noise_prior sigma 16.8/16.6 (target 在前, 模拟在后)",
+    "rationale": "R1 信号重释闭合了 R0 的 4 个未覆盖边界: (1) var_slope=1.0263 边界 — YCrCb:2 模拟自身 var_slope=1.178 亦 >1, 证实为强噪声+裁剪签名而非 Poisson; (2) extreme_pct=51.27% 的 IMPULSE 自动标签 — YCrCb:2 模拟复现 51.28%, 且 impulse:1 实测 §B 全崩 (zero_ratio 0.99, ccc 0.0014); (3) MISS_comp_BY_NOISE — R0 仅测纯 JPEG, R1 补测物理合法的 noise→jpeg:2/1 组合, block_boundary 差 66%/48% 且 §B 指纹全崩, 掩蔽 JPEG 排除; (4) blur 定量排除 — blur-after-noise 会把 residual_std 30.4→~8.6, blur-before-noise sev≥2 会 >30.4, 实测与纯噪声模拟精确相等; sev1 近 δ 核且能量 <1%。全局: mean_shift=2.4/255≈0.009 排除 brightness; variance_ratio=1.2031 与加性噪声方差一致 (var≈924, clean var≈4550); residual_intensity_corr 被裁剪+噪声 §B 指纹 (ivc 0.5282) 完整复现 → 无独立 gamma/contrast 步骤。噪声 seed 失配 → noise 步骤永不 LIKELY; Tier 2 随机单步 → UNCERTAIN。",
+    "suggested_architecture_note": "Tier 2 随机噪声单步 — 训练策略按 finetune_strategy.md 由策略子 Agent 决定"
+  }
+}

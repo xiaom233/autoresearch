@@ -1,0 +1,1101 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION by block_boundary=1.002 (<1.05), BUT unique_G_target=172 (<200, exp18 FP=0% rule -> compression/quantization EXISTS), dct_zero_ratio=0.4886, unique_G_ratio=0.6745",
+      "blur": "BLUR_UNLIKELY: spectral_slope_ratio=1.039 (<1.08), FFT_anisotropy=0.0, pca=0.0; gm_ratio=0.417 is low but attributed by script to noise-destroy; with sigma=0.74 noise is negligible so low gm may come from quantization smoothing",
+      "noise": "noise_prior sigma=0.74 (<2 -> NO_NOISE); GAUSSIAN_YCrCb verdict is low confidence artifact; residual_intensity_corr=0.4983, cross_channel_corr=0.8881, spatial_corr=0.484",
+      "global": "BRIGHTNESS_darken_sev3: mean_shift=-50.8, clipped_fraction=0.0605; variance_ratio=0.837 (not pure brightness, spread_ratio=0.9); saturation_ratio=0.97 (no saturation)"
+    },
+    "mode": "PSNR (sigma=0.74 < 2)",
+    "suspected": [
+      "brightness_darken shift (mean_shift=-50.8 ~ -0.2*255, matches darken_shfit_RGB sev3 c=0.2 exactly)",
+      "quantization_median/hist (unique_G=172<200, dct_zero_ratio high, no 8x8 blocking)"
+    ],
+    "ruled_out": [
+      "JPEG (block_boundary=1.002 target; simulated jpeg:1 gives 1.374 and unique_G 119)",
+      "quantization_median/hist (sev1 sim unique_G=12/8 << target 172; per-channel unique >=172)",
+      "noise (sigma=0.74<2; peeled residual spatial_corr=0.90 = structured, not noise)",
+      "saturation (chroma ratio=0.97)",
+      "contrast (variance change fully explained by shift+clip+blur; contrast ops preserve or lift mean/variance inversely)",
+      "motion blur INITIALLY ruled out by FFT_anisotropy=0.0 but metric later found degenerate (0.00 or random on all simulated images incl. motion sims) -> restored as primary candidate"
+    ],
+    "qwen_gate": {
+      "available": false
+    }
+  },
+  "noise_6step_check": {
+    "extreme_pct": 71.45,
+    "vm_slope": 2.9289,
+    "var_slope": -0.014,
+    "spatial_corr": 0.8981,
+    "rgb_ratio": 1.1505,
+    "cross_ch_corr": 0.9423,
+    "residual_intensity_corr": 0.4983,
+    "noise_prior_sigma": 1.48,
+    "diagnosis": "§B run on residual peeled by best candidate (blur_gaussian:1,brightness_darken_shfit_RGB:3): residual std=8.8, extreme_pct=71.45% triggers known FP rule (extreme_pct>50% + sigma<5 -> JPEG/blur artifact, not impulse); spatial_corr=0.8981 means residual is spatially structured (edge/tonal mismatch), not random noise; noise_prior sigma=1.48 (<2) -> NO_NOISE. Target noise_prior on original pair = 0.74, same level as deterministic sims' rounding floor."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3",
+        "thinking": "R1: brightness mean_shift=-50.8 == -0.2*255 exactly matches darken_shfit_RGB sev3 (c=0.2); test brightness alone to isolate global step"
+      },
+      "test_result": {
+        "psnr_rgb": 25.47,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,quantization_median:1",
+        "thinking": "R2: brightness alone PSNR 25.47<30 -> missing step; unique_G_target=172<200 (FP=0 rule) + no 8x8 blocking -> quantization_median sev1 (20 colors) as candidate; brightness priority 0 may precede quantization"
+      },
+      "test_result": {
+        "psnr_rgb": 25.37,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,quantization_median:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,quantization_hist:1",
+        "thinking": "R3: quantization_median:1 too strong (sim unique_G=12 vs target=172); quantization_hist:1 keeps 24 bins spread through cdf -> higher unique levels; JPEG ruled out (sev1 quality=25 would give block_boundary>>1.1)"
+      },
+      "test_result": {
+        "psnr_rgb": 11.17,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,quantization_hist:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "thinking": "R4: variance_ratio=0.837 (not 1.0 -> not pure shift) + mean_shift=-50.8 + residual_intensity_corr=0.4983 -> gamma-like intensity-dependent darkening; gamma RGB sev3=2.1 predicts var_ratio~0.82, shift~-55, unique_G drop via dark-tone rounding, no 8x8 blocking"
+      },
+      "test_result": {
+        "psnr_rgb": 23.59,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "thinking": "R5: brightness subtype discrimination; HSV V-shift sev3 (c=0.3) yields near-multiplicative darkening (content-dependent), which could explain gm_ratio=0.417 (gradients scale down) unlike RGB uniform shift"
+      },
+      "test_result": {
+        "psnr_rgb": 21.52,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+        "thinking": "R6: target gm_ratio=0.417 much lower than shift alone (~0.7-0.9); spectral_slope_ratio=1.039 allows only mild blur (sigma<=1 barely changes 10-100px slope) -> add blur_gaussian:1 after brightness (priority0 before blur priority1); clipping ~6% retained"
+      },
+      "test_result": {
+        "psnr_rgb": 29.31,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3,blur_gaussian:1",
+        "thinking": "R7: gamma_RGB:3 alone had best unique_G match (diff 4%); shift+blur reached 29.31dB but target has MORE extreme dark pixels (impulse diff +2.7) than shift sim -> gamma (midtones darker) fits; add blur:1 for gm_ratio=0.417"
+      },
+      "test_result": {
+        "psnr_rgb": 25.14,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+        "thinking": "R9: R6 shift+blur_gaussian:1 gives gm_ratio=0.298 vs target 0.417 (over-blurred) but mean/var/slope match; test lens disk(r=2) degrades high freq differently (Airy zero) -> may match gm=0.417 better"
+      },
+      "test_result": {
+        "psnr_rgb": 29.06,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "thinking": "R9: target gm factor ~0.45 equals gaussian sigma~0.7, and target sigma_est=0.74, overshoot/zero-crossing higher than gaussian sims -> blur_glass sev1 (gaussian sigma0.7 + shuffle shift1) matches: value permutation keeps unique_G, shuffle noise explains sigma 0.74"
+      },
+      "test_result": {
+        "psnr_rgb": 27.22,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R10: order swap; target impulse_pct_zero=6.05% vs sim 3.3% (blur-after-shift smooths clipping too much) -> blur first then shift produces crisp clipping plateau like target; brightness priority=2 can place it after blur priority=1"
+      },
+      "test_result": {
+        "psnr_rgb": 29.27,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R11: R10 matches mean/var/sigma/slope exactly except gm_ratio 0.302 vs target 0.417 -> kernel-specific; lens disk(r=2) has sharper cutoff (less mid-freq attenuation) than gaussian sigma1, keeping more gradient energy while slope stays ~1.03"
+      },
+      "test_result": {
+        "psnr_rgb": 29.03,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,compression_jpeg:1",
+        "thinking": "R12: residual after shift+blur: target overshoot/zero-cross higher & dct_zero=0.4886 & unique_G=172 -> test JPEG q25 (priority2 after brightness); although run_full block_boundary=1.002 is low, CI's block metric is separate; PSNR decides"
+      },
+      "test_result": {
+        "psnr_rgb": 25.58,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R13: only untested blur subtype; FFT anisotropy=0 argues against motion but whole-image metric may dilute; motion radius5/sigma3 changes gm/var differently; random angle per call so PSNR lower bound"
+      },
+      "test_result": {
+        "psnr_rgb": 30.19,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R14: repeat motion sev1 with new random angle; R13 matched all global signals exactly (block 1.002, var 0.838, mean -50.8, gm 0.473); PSNR limited by angle mismatch -> resample to probe angle sensitivity"
+      },
+      "test_result": {
+        "psnr_rgb": 29.23,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R15: brightness priority0 order (shift then motion); angle resampled; probes whether order affects clipping/smooth interaction; motion remains best proxy for target gm=0.417"
+      },
+      "test_result": {
+        "psnr_rgb": 25.53,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R16: motion angle sample 3; if target angle were matched PSNR would jump >>30 -> distribution probe"
+      },
+      "test_result": {
+        "psnr_rgb": 26.65,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R17: motion angle sample 4; distribution probe continues"
+      },
+      "test_result": {
+        "psnr_rgb": 29.23,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_motion:2,brightness_darken_shfit_RGB:3",
+        "thinking": "R18: forced severity scan +1 on blur; target gm=0.417 vs motion1~0.47 -> sev2 (radius10,sigma5) predicted far stronger (gm~0.25), verify"
+      },
+      "test_result": {
+        "psnr_rgb": 26.96,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "SUPPORT p1: final candidate validation (motion angle resampled; global stats expected to match across pairs)"
+      },
+      "test_result": {
+        "psnr_rgb": 22.29,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "SUPPORT p2: final candidate validation (motion angle resampled; global stats expected to match across pairs)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.29,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "SUPPORT p3: final candidate validation (motion angle resampled; global stats expected to match across pairs)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.05,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "SUPPORT p4: final candidate validation (motion angle resampled; global stats expected to match across pairs)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.69,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R1-C2 order hypothesis pair0: generator gives brightness priority=0 (before blur) with 50% prior; mean_shift=-50.8 + variance_ratio=0.8367 + unique_G=172 + clipped_fraction=0.0605 confirm darken_shfit_RGB:3 (c=0.2*255=51); R0 order test had n=1 pair0 draw (25.53, angle random confound), re-estimate 5-pair"
+      },
+      "test_result": {
+        "psnr_rgb": 33.97,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C3 baseline replication pair0: R0 final pipeline; angle resampled; used as same-condition control for C2 order test (motion angle is np.random.uniform per call, so single-draw PSNR has ~3.5dB spread; 5-pair mean needed)"
+      },
+      "test_result": {
+        "psnr_rgb": 31.81,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C1 glass-first: glass sev1 (gaussian sigma0.7 + pixel shuffle shift1) is the only untested stochastic blur order; shuffle randomness could explain why deterministic gaussian/lens plateau at 29dB; target noise_prior sigma=0.74 is numerically close to glass internal sigma=0.7; however R0 shift-to-glass gm=0.287 vs target gm=0.417 expects failure; 5-pair PSNR validation"
+      },
+      "test_result": {
+        "psnr_rgb": 27.15,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R1-C2 pair1: brightness-first order, motion angle resampled; pair1 signals mean_shift=-44.8, clipped=0.2598, var_ratio=0.7584, gm=0.5396, slope_ratio=1.0221, block=0.9997 -> same global/blur structure"
+      },
+      "test_result": {
+        "psnr_rgb": 22.41,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R1-C2 pair2: brightness-first order, motion angle resampled; pair2 signals mean_shift=-45.1, clipped=0.2924, var_ratio=0.7091, gm=0.4356, slope_ratio=1.0092, block=1.0015 -> same global/blur structure"
+      },
+      "test_result": {
+        "psnr_rgb": 30.81,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R1-C2 pair3: brightness-first order, motion angle resampled; pair3 signals mean_shift=-42.7 (largest clip 0.3651), var_ratio=0.7565, gm=0.4124, slope_ratio=1.0415, block=1.0047 (mild-compression flag judged content FP, block<1.1 and quant cannot coexist with brightness in one global category)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.31,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "R1-C2 pair4: brightness-first order, motion angle resampled; pair4 signals mean_shift=-46.6, clipped=0.1459, var_ratio=0.7098, gm=0.4502, slope_ratio=1.0649, chroma_ratio=0.7356 flagged saturation FP (saturation is same global category as brightness -> generator forbids; other 4 pairs chroma 0.97-1.09)"
+      },
+      "test_result": {
+        "psnr_rgb": 34.7,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C3 baseline pair1: R0 pipeline re-sample, same-condition control for C2; motion angle resampled"
+      },
+      "test_result": {
+        "psnr_rgb": 27.77,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C3 baseline pair2: R0 pipeline re-sample, same-condition control for C2; motion angle resampled"
+      },
+      "test_result": {
+        "psnr_rgb": 28.57,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C3 baseline pair3: R0 pipeline re-sample, same-condition control for C2; motion angle resampled"
+      },
+      "test_result": {
+        "psnr_rgb": 26.24,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 33,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C3 baseline pair4: R0 pipeline re-sample, same-condition control for C2; motion angle resampled"
+      },
+      "test_result": {
+        "psnr_rgb": 28.79,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 34,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C1 glass-first pair1: complete 5-pair validation of the only untested stochastic blur order; pair1 gm=0.5396 is closest to motion sim gm 0.473 and far above glass sim gm 0.287 -> expect low PSNR"
+      },
+      "test_result": {
+        "psnr_rgb": 26.52,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 35,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C1 glass-first pair2: complete 5-pair validation; pair2 gm=0.4356, slope_ratio=1.0092"
+      },
+      "test_result": {
+        "psnr_rgb": 26.0,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 36,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C1 glass-first pair3: complete 5-pair validation; pair3 gm=0.4124 (lowest gm), slope_ratio=1.0415"
+      },
+      "test_result": {
+        "psnr_rgb": 28.15,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 37,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-C1 glass-first pair4: complete 5-pair validation; pair4 gm=0.4502, slope_ratio=1.0649"
+      },
+      "test_result": {
+        "psnr_rgb": 24.68,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 34.7,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 33.97,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 31.81,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 30.81,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 30.19,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+      "psnr_rgb": 29.31,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.27,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.23,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.23,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+      "psnr_rgb": 29.06,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.03,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 28.79,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 33
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 28.57,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 28.15,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 36
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 27.77,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 30
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+      "psnr_rgb": 27.22,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 27.15,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "blur_motion:2,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.96,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.65,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.52,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 34
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.24,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 32
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.0,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 35
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,compression_jpeg:1",
+      "psnr_rgb": 25.58,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 25.53,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.47,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,quantization_median:1",
+      "psnr_rgb": 25.37,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 25.31,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3,blur_gaussian:1",
+      "psnr_rgb": 25.14,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.05,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 24.68,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 37
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 23.69,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3",
+      "psnr_rgb": 23.59,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 23.29,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 22.41,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 22.29,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:3",
+      "psnr_rgb": 21.52,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,quantization_hist:1",
+      "psnr_rgb": 11.17,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_motion",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "brightness_darken_shfit_RGB",
+        "severity": 3,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "Global step nailed: mean_shift=-50.8 == darken_shfit_RGB sev3 c=0.2*255=51 minus clipping; variance_ratio 0.837 pair0 / 0.71-0.76 supports reproduced by shift+clip+blur; unique_R/G/B diffs 0.000 and impulse_pct_zero ~0% on all 5 pairs; PSNR plateau ~29-30 not from global (signal-exact) but from blur step. Blur subtype: target gm_ratio=0.417 best matched by motion sev1 (sim 0.473, slope 1.049 vs 1.039, block 1.002 exact, var 0.838) vs gaussian (gm 0.30) / lens (0.29) / glass (0.29); motion:2 gives slope 1.161 (mismatch) -> severity=1. Motion angle is random per application (np.random in _motion_blur) so pixel PSNR cannot reach >40 even with correct type; best CI 10/10 (R17) and all support CI signals pass (10/10,10/10,9/10,9/10). Residual after peeling is spatially correlated structure (spatial_corr 0.90), consistent with kernel/angle mismatch, not noise. JPEG/quantization/noise excluded by block_boundary=1.002 and unique_G per-channel >=172.",
+    "alternatives": [
+      {
+        "pipeline": [
+          {
+            "function": "blur_gaussian",
+            "severity": 1
+          },
+          {
+            "function": "brightness_darken_shfit_RGB",
+            "severity": 3
+          }
+        ],
+        "psnr_pair0": 29.27,
+        "ci_pair0": "8/10",
+        "family": "blur_gaussian",
+        "note": "deterministic fallback; deterministic pipeline cannot be validated >40 -> gaussian:1+shift not exact"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "blur_lens",
+            "severity": 1
+          },
+          {
+            "function": "brightness_darken_shfit_RGB",
+            "severity": 3
+          }
+        ],
+        "psnr_pair0": 29.03,
+        "ci_pair0": "9/10",
+        "family": "blur_lens",
+        "note": "9/10 CI; disk kernel"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "brightness_darken_shfit_RGB",
+            "severity": 3
+          },
+          {
+            "function": "blur_gaussian",
+            "severity": 1
+          }
+        ],
+        "psnr_pair0": 29.31,
+        "ci_pair0": "6/10",
+        "family": "order_swap",
+        "note": "swap order matched clipping worse (impulse diff +2.7)"
+      }
+    ],
+    "support_validation": {
+      "pair1": {
+        "psnr": 22.29,
+        "ci": "10/10"
+      },
+      "pair2": {
+        "psnr": 23.29,
+        "ci": "10/10"
+      },
+      "pair3": {
+        "psnr": 25.05,
+        "ci": "9/10"
+      },
+      "pair4": {
+        "psnr": 23.69,
+        "ci": "9/10"
+      }
+    }
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN, support_psnr=28.67 (r0_result.json)",
+    "pair0_reanalysis_r1": "run_full_analysis_R1.json identical to R0 full_analysis.json except residual_intensity_corr 0.4983 -> 0.4954 (block 1.0022, gm 0.4169, slope_ratio 1.0385, sigma 0.74, var_ratio 0.8367, mean_shift -50.8, clipped 0.0605)",
+    "signal_reinterpretation": [
+      {
+        "signal": "mean_shift vs clipped_fraction across 5 pairs",
+        "values": "p0 -50.8/0.0605, p4 -46.6/0.1459, p1 -44.8/0.2598, p2 -45.1/0.2924, p3 -42.7/0.3651",
+        "interpretation": "strictly monotone: uniform -51 shift (brightness_darken_shfit_RGB:3, c=0.2*255=51) + black clipping lifting mean back; global step signal-exact, LIKELY maintained"
+      },
+      {
+        "signal": "unique_G (pairs 1-4) = 203; clean=256",
+        "values": "203 = 256-51-2 collisions",
+        "interpretation": "exact uniform-shift level signature; pair0 172 due to content/level merging, not compression (block 1.0022; quantization sims <=20 unique)"
+      },
+      {
+        "signal": "variance_ratio / contrast_spread_ratio",
+        "values": "var 0.837/0.758/0.709/0.757/0.710; spread 0.90/0.81/0.78/0.79/0.83; pair0 reproduced 0.836-0.838 by shift+clip+blur",
+        "interpretation": "content-dependent range shrink from clipping; contrast_detected_raw in p2/p3 overridden by brightness_clip_explains_variance=true; single-global-category rule also excludes contrast"
+      },
+      {
+        "signal": "residual_intensity_corr",
+        "values": "0.4954/0.6176/0.6211/0.6777/0.5747",
+        "interpretation": "gamma_suspect is clipping artifact (clip lifts dark pixels); gamma:3 pair0 23.59 dB << shift 25.47 dB -> NOT gamma"
+      },
+      {
+        "signal": "block_boundary / dct_zero_ratio",
+        "values": "block 1.0022/0.9997/1.0015/1.0047/0.9911; dct 0.489/0.442/0.399/0.590/0.514",
+        "interpretation": "no JPEG on any pair (jpeg:1 quality=25 sim -> block 1.374); dct variation is content-driven"
+      },
+      {
+        "signal": "noise sigma + §B 6-step (peeled with current pipeline)",
+        "values": "sigma 0.74/1.24/0.74/0.74/0.74 all <2; peeled: sigma 1.48, spatial_corr 0.628, extreme_pct 77.95%, var_slope -0.022, vm_slope 17.88, rgb_ratio 1.155",
+        "interpretation": "all noise sev1 >= 12.75 gray levels; extreme_pct>50% with sigma<5 = documented JPEG/blur-artifact FP; residual structured -> NO_NOISE"
+      },
+      {
+        "signal": "blur gm_ratio / spectral_slope_ratio",
+        "values": "gm 0.417/0.540/0.436/0.412/0.450; slope_ratio 1.039/1.022/1.009/1.042/1.065 (all <1.08)",
+        "interpretation": "consistently mild blur; deterministic gaussian:1/lens:1 pair0 29.27/29.03 dB <40 and sim gm 0.302/0.293 already MORE blurred than target -> deterministic subtypes impossible at any severity; only stochastic blur explains ceiling; motion:1 (gm 0.473, slope 1.049) closest, motion:2 slope 1.161 deviates"
+      },
+      {
+        "signal": "saturation_chroma_ratio pair4 0.7356",
+        "values": "other 4 pairs 0.9713/0.9871/1.0922/0.9715",
+        "interpretation": "isolated FP; saturation shares 'global' category with brightness (generator forbids same category twice) which is signal-exact -> ignored"
+      }
+    ],
+    "candidates": [
+      {
+        "id": "C1",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "per_pair_psnr": [27.15, 26.52, 26.00, 28.15, 24.68],
+        "per_pair_ci": ["8/10", "8/10", "9/10", "9/10", "7/10"],
+        "mean_psnr": 26.50,
+        "verdict": "REJECT: overshoot_ratio diff 47% and zero_crossing diff 32% (pair0); glass gm 0.287 over-blurs vs target 0.417-0.540"
+      },
+      {
+        "id": "C2",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "per_pair_psnr": [33.97, 22.41, 30.81, 25.31, 34.70],
+        "per_pair_ci": ["8/10", "10/10", "10/10", "9/10", "10/10"],
+        "mean_psnr": 29.44,
+        "verdict": "REJECT order change: +0.80 dB < +2 dB threshold; CI 47/50 vs 49/50; pair0 impulse_pct_zero diff 42% vs 2% prefers clipping-after-blur"
+      },
+      {
+        "id": "C3",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "per_pair_psnr": [31.81, 27.77, 28.57, 26.24, 28.79],
+        "per_pair_ci": ["10/10", "10/10", "9/10", "10/10", "10/10"],
+        "mean_psnr": 28.64,
+        "verdict": "KEEP: same-condition baseline, mean 28.64 ~= support_psnr_r0 28.67; motion-angle randomness (spread ~5 dB/pair) limits PSNR"
+      }
+    ],
+    "support_validation": {
+      "summary": "3 candidates x 5 support pairs = 15 test_candidate calls (budget 15)",
+      "baseline_motion_first": {"mean_psnr": 28.64, "ci_total": "49/50"},
+      "order_swap_brightness_first": {"mean_psnr": 29.44, "ci_total": "47/50"},
+      "glass_first": {"mean_psnr": 26.50, "ci_total": "41/50"},
+      "no_candidate_above_40db_or_plus2db": true
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "blur_motion", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "brightness_darken_shfit_RGB", "severity": 3, "verdict": "LIKELY"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "Signal re-interpretation reproduces and strengthens R0: global step exact (monotone mean_shift vs clip fraction, unique_G shift signature), all other categories excluded by cross-pair signals. Blur must be stochastic; motion:1 remains the best signal match, glass-first and brightness-first order fail validation thresholds. No improvement -> keep R0 pipeline."
+    }
+  }
+}

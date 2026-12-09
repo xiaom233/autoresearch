@@ -1,0 +1,675 @@
+{
+  "challenge_id": "blind_0007_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=0.9988 (<1.05), unique_G_ratio=1.0, dct_zero_ratio=0.062 — JPEG 极不可能",
+      "blur": "BLUR_UNLIKELY: spectral_slope target=-1.3312 vs clean=-1.3395, ratio=0.994 (<1.08) — 无模糊; gm_ratio=4.604 被噪声破坏不可用",
+      "noise": "PRESENT: noise_prior_sigma=5.44 (run_full), 7.17 (peeled wavelet MAD); patch 指纹 intensity_var_corr=0.9075, intensity_scaled_var_corr=0.6514 (>0.3) → 方差随亮度^2 增长 → SPECKLE 高置信; vm_slope=4.26 同向支持; impulse_zero_ratio=0.1714 (<0.85 → 排除 impulse, 其会留 ~99% 零残差); cross_channel_corr=0.006 (<0.12 → 排除 YCrCb); var_slope=-5.95 (<1.0 → 排除 poisson)",
+      "global": "NO_GLOBAL: variance_ratio=1.0436 (噪声自带的方差抬升即可解释), mean_shift=-0.8/255≈0, chroma_ratio=1.136 (噪声抬高, saturation_detected_raw=false)"
+    },
+    "mode": "SIGNAL (sigma=5.4, PSNR 不可靠)",
+    "qwen_gate": {
+      "available": false,
+      "note": "Qwen/API 不可用, sigma=5.44 处于 2<sigma<10 边界但按指令跳过 API 门控"
+    }
+  },
+  "noise_6step_check": {
+    "extreme_pct": 56.58,
+    "extreme_pct_note": "signed residual 上 res<=0 约占 50% 结构基线, 56.58% 不构成 impulse 证据; impulse 由 zero_ratio=0.1714<0.85 排除",
+    "zero_ratio": 0.0689,
+    "vm_slope": 4.2602,
+    "var_slope": -5.9492,
+    "spatial_corr": 0.3643,
+    "spatial_corr_note": "信号相关噪声在含内容残差上的自然空间相关 (window 16x16 vs 2x2 邻域), 无 blur/JPEG 的 8x8 或核结构",
+    "rgb_ratio": 1.1898,
+    "cross_ch_corr": 0.0072,
+    "ch_stds": [
+      16.3,
+      15.6,
+      13.7
+    ],
+    "residual_std": 15.2,
+    "diagnosis": "var ~ intensity^2 (intensity_var_corr=0.9075, scaled=0.6514>0.3) → noise_speckle 主候选; gaussian_RGB 为跨族对照; poisson(var_slope<1)/impulse(zero_ratio<0.85)/YCrCb(ccc<0.12) 被信号排除"
+  },
+  "support_manifest_note": "5 对图像与 rep1/rep2 同源但本 rep 独立运行; 仅 pair0 主分析, 最终候选在其余 4 对复核",
+  "fingerprint_comparison": {
+    "note": "pair0 剥离空管线残差 §B 指纹: target vs 各候选模拟图 (peeled_noise_check.py, pipeline=\"\")",
+    "target": {
+      "residual_std": 15.2,
+      "zero_ratio": 0.0689,
+      "vm_slope": 4.2602,
+      "var_slope": -5.9492,
+      "spatial_corr": 0.3643,
+      "rgb_ratio": 1.1898,
+      "cross_ch_corr": 0.0072,
+      "ch_stds": [
+        16.3,
+        15.6,
+        13.7
+      ],
+      "wavelet_sigma": 7.17
+    },
+    "noise_speckle_1": {
+      "residual_std": 15.2,
+      "zero_ratio": 0.0689,
+      "vm_slope": 4.4181,
+      "var_slope": -6.4998,
+      "spatial_corr": 0.3624,
+      "rgb_ratio": 1.1878,
+      "cross_ch_corr": 0.0075,
+      "ch_stds": [
+        16.2,
+        15.6,
+        13.7
+      ],
+      "wavelet_sigma": 7.17,
+      "match": "近完美: 残差 std/零比例/通道 std/波let sigma 完全相同, vm_slope 差 4%"
+    },
+    "noise_gaussian_RGB_1": {
+      "residual_std": 12.5,
+      "zero_ratio": 0.0348,
+      "vm_slope": -7.5302,
+      "var_slope": 0.0721,
+      "spatial_corr": 0.3444,
+      "rgb_ratio": 1.0256,
+      "cross_ch_corr": 0.0022,
+      "ch_stds": [
+        12.5,
+        12.6,
+        12.3
+      ],
+      "match": "不匹配: vm_slope 符号反转, rgb_ratio 1.03 vs 1.19, 残差 std 偏小"
+    }
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2",
+        "thinking": "Round1 主候选: run_full_analysis patch 指纹 intensity_var_corr=0.9075 + scaled=0.6514>0.3 → 方差∝亮度^2 = 乘性噪声 speckle; vm_slope=4.26 同向; severity 按 sigma 估计(5.4)映射 sev2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=50%)"
+        ],
+        "pipeline": "noise_speckle:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "severity 扫描: speckle:2 sigma diff=50% 偏强 → 降到 sev1 校准"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "Round1 跨族对照: 加性高斯基线 (sigma=0.05*255=12.75), 与 speckle:1 全局强度相当; 用于排除 gaussian vs speckle 混淆"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_poisson:1",
+        "thinking": "Round1 覆盖混淆族: poisson (var∝I, sqrt 关系); §B var_slope=-5.95<1 已指向排除, 做覆盖确认"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=41%)"
+        ],
+        "pipeline": "noise_poisson:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "thinking": "Round2 负对照(blur): 若 target 还含 blur, 加 blur:1 后 spectral_slope/Wiener 信号应匹配; 否则应 mismatch 证明无 blur"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=93%)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,compression_jpeg:3",
+        "thinking": "Round2 负对照(JPEG): block_boundary=0.9988 指向无 JPEG; 若含 JPEG, 加 jpeg:3 后 block_boundary/DCT 信号应更接近; 反之 mismatch"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=100%)",
+          "compression:block_boundary (diff=250%)"
+        ],
+        "pipeline": "noise_speckle:1,compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "support 复核 pair1: 最终候选 noise_speckle:1 在独立 support 上的信号验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "support 复核 pair2: 最终候选 noise_speckle:1 在独立 support 上的信号验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "support 复核 pair3: 最终候选 noise_speckle:1 在独立 support 上的信号验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "support 复核 pair4: 最终候选 noise_speckle:1 在独立 support 上的信号验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "R1 跨族复核: R0 gaussian_RGB:1 因 verify_signals 类型盲区 MATCH (仅 sigma/clean_residual), 但 §B 指纹 vm_slope=-7.53(符号反转) vs target 4.26, rgb_ratio 1.03 vs 1.19, residual_std 12.5 vs 15.2 不匹配; 复核加性 gaussian 是否为真类型"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "thinking": "R1 边界复核: R0 该负对照出现 blur:spectral_slope+wiener MATCH 但 noise:sigma diff=93%; 但 slope_ratio=0.994(target -1.3312 vs clean -1.3395) 与残差指纹(剥离空管线 zero_ratio/vm_slope/std 与纯 speckle 完全一致)均不支持 blur; 判定该 blur MATCH 为噪声污染假阳性, 复测确认"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=93%)"
+        ],
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,compression_jpeg:1",
+        "thinking": "R1 阈值边界复核: block_boundary=0.9988(<1.05)+unique_G=256+dct_zero_ratio=0.062 指向无 JPEG; R0 仅测 jpeg:3 强负对照, 补测轻度 jpeg:1 是否被 block_boundary 边界遗漏"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=93%)",
+          "compression:block_boundary (diff=104%)"
+        ],
+        "pipeline": "noise_speckle:1,compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 最终候选 support 复核 pair0: 信号重释结论 speckle 指纹 (ivc>0.9, vm_slope>4, var_slope<0 乘性, cross_ch=0.006, zero_ratio<0.85 排除 impulse); 剥离残差 std=21.4≈sqrt2*15.2 无结构残留; 5 对一致性验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 最终候选 support 复核 pair1: 信号重释结论 speckle 指纹 (ivc>0.9, vm_slope>4, var_slope<0 乘性, cross_ch=0.006, zero_ratio<0.85 排除 impulse); 剥离残差 std=21.4≈sqrt2*15.2 无结构残留; 5 对一致性验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 最终候选 support 复核 pair2: 信号重释结论 speckle 指纹 (ivc>0.9, vm_slope>4, var_slope<0 乘性, cross_ch=0.006, zero_ratio<0.85 排除 impulse); 剥离残差 std=21.4≈sqrt2*15.2 无结构残留; 5 对一致性验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 最终候选 support 复核 pair3: 信号重释结论 speckle 指纹 (ivc>0.9, vm_slope>4, var_slope<0 乘性, cross_ch=0.006, zero_ratio<0.85 排除 impulse); 剥离残差 std=21.4≈sqrt2*15.2 无结构残留; 5 对一致性验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1",
+        "thinking": "R1 最终候选 support 复核 pair4: 信号重释结论 speckle 指纹 (ivc>0.9, vm_slope>4, var_slope<0 乘性, cross_ch=0.006, zero_ratio<0.85 排除 impulse); 剥离残差 std=21.4≈sqrt2*15.2 无结构残留; 5 对一致性验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:1",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "noise_speckle:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2 (sigma, clean_residual)",
+      "round": 1,
+      "note": "pair0 主分析获胜; §B 指纹与 target 近完美匹配"
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2 (sigma, clean_residual)",
+      "round": 1,
+      "note": "verify_signals 类型盲区: 全局 sigma 可匹配但 §B 指纹不匹配 (vm_slope 符号反转, rgb_ratio 1.03 vs 1.19)"
+    },
+    {
+      "pipeline": "noise_speckle:1,blur_gaussian:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "PARTIAL",
+      "signals": "3/4",
+      "round": 2,
+      "note": "blur 负对照: noise:sigma diff=93% — 加 blur 破坏噪声强度匹配, 支持无 blur"
+    },
+    {
+      "pipeline": "noise_poisson:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "WEAK",
+      "signals": "1/2",
+      "round": 1,
+      "note": "noise:sigma diff=41% → poisson 排除"
+    },
+    {
+      "pipeline": "noise_speckle:2",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "WEAK",
+      "signals": "1/2",
+      "round": 1,
+      "note": "noise:sigma diff=50% → severity 偏强"
+    },
+    {
+      "pipeline": "noise_speckle:1,compression_jpeg:3",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "WEAK",
+      "signals": "1/3",
+      "round": 2,
+      "note": "JPEG 负对照: block_boundary diff=250% + sigma diff=100% → 无 JPEG"
+    },
+    {
+      "pipeline": "noise_speckle:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2",
+      "round": 3,
+      "note": "support pair1"
+    },
+    {
+      "pipeline": "noise_speckle:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2",
+      "round": 3,
+      "note": "support pair2"
+    },
+    {
+      "pipeline": "noise_speckle:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2",
+      "round": 3,
+      "note": "support pair3"
+    },
+    {
+      "pipeline": "noise_speckle:1",
+      "psnr_rgb": null,
+      "mode": "signal",
+      "verdict": "MATCH",
+      "signals": "2/2",
+      "round": 3,
+      "note": "support pair4"
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_speckle",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "sigma≥2 全程信号模式。噪声存在性: noise_prior wavelet sigma=5.44/7.17 高置信; 类型: patch 方差指纹 intensity_var_corr=0.9075 + scaled 0.6514>0.3 → var∝I² 乘性噪声 = speckle; 实测 speckle:1 模拟的剥离残差指纹与 target 近完美 (残差 std 15.2 vs 15.2, ch_stds [16.2,15.6,13.7] vs [16.3,15.6,13.7], vm_slope 4.42 vs 4.26, rgb_ratio 1.1878 vs 1.1898, wavelet sigma 7.17 vs 7.17); gaussian 对照指纹不匹配 (vm_slope 符号反转); poisson sigma diff 41% 排除; blur/JPEG 负对照均使匹配恶化; impulse(zero_ratio) 与 YCrCb(cross_ch) 被信号排除。5/5 对 (pair0 + support 1-4) verify_signals 均 MATCH。噪声 seed 失配 → 按协议 verdict=UNCERTAIN (noise 步骤永不 LIKELY)。",
+    "alternatives": [
+      {
+        "pipeline": [
+          {
+            "function": "noise_gaussian_RGB",
+            "severity": 1
+          }
+        ],
+        "reason": "同名 sigma 跨族对照 (verify_signals MATCH 但 §B 指纹 vm_slope=-7.53/rgb_ratio=1.03 不匹配)",
+        "quality": "cross-family backup"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "noise_speckle",
+            "severity": 2
+          }
+        ],
+        "reason": "同族 severity 上界 (sigma diff=50%, 仅作严重度边界参考)",
+        "quality": "severity bound"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 35.63 dB); 噪声 seed 失配导致 UNCERTAIN, 按协议必须反思",
+    "mode": "SIGNAL (sigma=5.4 ≥ 2, PSNR 不可用)",
+    "signal_reinterpretation": [
+      {
+        "signal": "variance_ratio=1.0436",
+        "source": "full_analysis_R1 (pair0 重跑, 与 R0 一致)",
+        "reinterpretation": "乘性噪声方差膨胀 = 1 + σ²·E[I²]/Var(I); σ≈0.05 的自然图像典型值 ≈1.02-1.05 → 1.0436 被 speckle 定量解释, 无需 contrast (contrast_spread_ratio=1.0 亦支持)",
+        "conclusion": "非全局退化信号"
+      },
+      {
+        "signal": "clipped_fraction=0.0341 (heavy_clipping=false)",
+        "source": "full_analysis_R1 step4; R0 仅记录未解释",
+        "reinterpretation": "乘性噪声在高光区 (I≈255, P(n>0)≈50%) 必然截断 → 3.41% 与 speckle 自洽; 模拟 speckle:1 的 §B zero_ratio=0.0689 与 target 0.0689 完全一致, 说明截断行为一致",
+        "conclusion": "非 brightness/contrast 信号"
+      },
+      {
+        "signal": "mean_shift=-0.8/255, saturation_chroma_ratio=1.1362",
+        "source": "full_analysis_R1 step4",
+        "reinterpretation": "mean_shift 远低于 brightness 阈值; full_analysis 自身标记 can_fake_saturation=true → 色度方差被噪声抬高",
+        "conclusion": "无 brightness/saturation 信号"
+      },
+      {
+        "signal": "block_boundary=0.9988, unique_G=256, dct_zero_ratio=0.0623",
+        "source": "full_analysis_R1 step1; R0 仅测 jpeg:3 强负对照",
+        "reinterpretation": "0% FP 规则 → 无 JPEG; R1 补测轻度 jpeg:1: block_boundary diff=104% → 即使最轻 JPEG 也被拒绝",
+        "conclusion": "无 compression"
+      },
+      {
+        "signal": "spectral_slope_ratio=0.9939 + R0 blur 负对照中 blur:spectral_slope/wiener MATCH",
+        "source": "full_analysis_R1 step3 + R0 iterations round2",
+        "reinterpretation": "target slope -1.3312 vs clean -1.3395 几乎相等; R0 的 blur 信号 MATCH 是噪声主导下的假阳性 (强噪声使斜率/核恢复不敏感); 决定性证据: 若 noise→blur 成立, 噪声会被平滑 — R1 复测 speckle:1+blur:1 时 noise:sigma diff=93%, 而 target 噪声 sigma (剥离残差 std 15.2) 恰等于纯 speckle:1 模拟 → 目标噪声未被平滑",
+        "conclusion": "无 blur, 该负对照 PARTIAL 判为噪声污染假阳性"
+      },
+      {
+        "signal": "R1 新验证: 剥离 noise_speckle:1 后残差 (target - simulated)",
+        "source": "peeled_noise_check.py --pipeline noise_speckle:1 (pair0)",
+        "reinterpretation": "peeled residual_std=21.4 ≈ √2×15.2=21.5 (两个独立 speckle σ 相同的差异理论值); cross_ch_corr=0.0007, rgb_ratio=1.1839≈target 1.1898, zero_ratio=0.0598 → 残差为两个独立 speckle 之差, 无任何确定性结构残留 (extreme_pct=53% 为已知 signed-residual 基线假阳性)",
+        "conclusion": "确认无遗漏确定性退化步骤 + 噪声强度/类型一致"
+      },
+      {
+        "signal": "noise 类型指纹",
+        "source": "full_analysis_R1 step2 + R0 fingerprint_comparison",
+        "reinterpretation": "intensity_var_corr=0.9075 + intensity_scaled_var_corr=0.6514>0.3 → var∝I² = speckle; var_slope=-5.95<1 排 poisson; zero_ratio=0.1714<0.85 排 impulse; cross_ch_corr=0.006<0.12 排 YCrCb; gaussian_RGB §B 指纹 vm_slope=-7.53 符号反转 / rgb_ratio=1.03 / residual_std=12.5 → 不匹配",
+        "conclusion": "speckle 类型维持, gaussian 类型盲区 MATCH 不采纳"
+      }
+    ],
+    "candidates_ranked": [
+      {
+        "rank": 1,
+        "pipeline": "noise_speckle:1",
+        "validation": "5/5 support verify_signals MATCH (sigma + clean_residual); pair0 §B 指纹近完美",
+        "treatment": "维持为最终 pipeline"
+      },
+      {
+        "rank": 2,
+        "pipeline": "noise_gaussian_RGB:1",
+        "validation": "verify_signals MATCH (类型盲区, 仅 sigma/clean_residual), §B 指纹不匹配 (vm_slope -7.53 vs 4.26, rgb_ratio 1.03 vs 1.19, residual_std 12.5 vs 15.2)",
+        "treatment": "不采纳, 保留 alternative"
+      },
+      {
+        "rank": 3,
+        "pipeline": "noise_speckle:1,blur_gaussian:1",
+        "validation": "PARTIAL (3✓/1✗): noise:sigma diff=93% — 加 blur 使噪声平滑, 与 target 未平滑噪声矛盾",
+        "treatment": "拒绝, 无 blur"
+      },
+      {
+        "rank": 4,
+        "pipeline": "noise_speckle:1,compression_jpeg:1",
+        "validation": "WEAK (1✓/2✗): block_boundary diff=104% + noise:sigma diff=93%",
+        "treatment": "拒绝, 无 JPEG"
+      },
+      {
+        "rank": 5,
+        "pipeline": "noise_speckle:2",
+        "validation": "R0 WEAK (sigma diff=50%), R1 未重测",
+        "treatment": "拒绝, severity=1 校准正确"
+      }
+    ],
+    "support_validation": {
+      "pipeline": "noise_speckle:1",
+      "pairs": {
+        "pair0": "MATCH 2/2",
+        "pair1": "MATCH 2/2",
+        "pair2": "MATCH 2/2",
+        "pair3": "MATCH 2/2",
+        "pair4": "MATCH 2/2"
+      },
+      "summary": "5/5 support 对全部 MATCH (noise:sigma, noise:clean_residual), 无 WEAK/MISMATCH"
+    },
+    "budget": {
+      "new_candidates": 3,
+      "test_candidate_calls": 8,
+      "run_full_analysis": 1,
+      "peeled_noise_check": 1
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {
+          "function": "noise_speckle",
+          "severity": 1,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "R1 信号重释未发现任何被忽略或被误判的确定性退化: variance_ratio/clipped_fraction/saturation_chroma_ratio 均由 speckle 乘性噪声定量解释; 剥离 speckle:1 残差无结构 (std≈√2×15.2); 三个新候选 (gaussian_RGB、+blur:1、+jpeg:1) 均未改善匹配; 5/5 support 对 MATCH。无 CHANGE 依据 (无 >40dB 或 +2dB 类改善), 按协议 NO_CHANGE 维持 R0 管线; noise seed 失配 → verdict 保持 UNCERTAIN。"
+    }
+  }
+}

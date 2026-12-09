@@ -1,0 +1,509 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED (block_boundary=1.2736 >1.05, dct_zero_ratio=0.539, unique_G=256) -> JPEG high confidence",
+      "blur": "BLUR_UNLIKELY (gm_ratio=1.089>0.85, spectral_slope_ratio=0.982<1.08, FFT anisotropy=0.00, pca=0.0); should_still_test due to noise/blur coupling",
+      "noise": "GAUSSIAN_YCrCb low confidence (sigma=3.95, cross_ch_corr=0.8819, residual_intensity_corr=0.403, spatial_corr=0.22) -- cross-channel corr likely JPEG-in-YCbCr FP; gamma_suspect likely speckle multiplicative FP (|residual| grows with intensity)",
+      "global": "NO_GLOBAL (variance_ratio=0.9065, mean_shift=-2.7/255, contrast_spread_ratio=0.9939, saturation_chroma_ratio=0.8902)"
+    },
+    "mode": "SIGNAL (sigma=3.95 >= 2; PSNR unreliable)"
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "peeled_noise_check": {
+    "peel_pipeline": "compression_jpeg:2",
+    "residual_std": 18.8,
+    "noise_prior_sigma_on_peeled": 7.91,
+    "note": "Residual dominated by differential JPEG quantization error because target JPEG was applied to already-noisy input; peeled residual std not comparable to additive noise sigma. JPEG severity scan by peel residual std: sev1=19.6, sev2=18.8 (min), sev3=21.3, sev5=26.4 -> sev2 best."
+  },
+  "noise_6step_check": {
+    "extreme_pct": 61.79,
+    "zero_ratio": 0.1326,
+    "vm_slope": 1.3645,
+    "var_slope": -0.0667,
+    "spatial_corr": 0.6004,
+    "rgb_ratio": 1.0348,
+    "cross_ch_corr": 0.9234,
+    "ch_stds": [
+      18.7,
+      18.6,
+      19.2
+    ],
+    "diagnosis": "Measured on peeled residual (target - JPEG:2(clean)). extreme_pct>50% is a zero-mean-residual artifact (metric counts res<=0) + JPEG differential error, NOT impulse evidence (zero_ratio only 13%). vm_slope>0 supports multiplicative speckle-type noise. rgb_ratio=1.03 (ch_stds equal) argues against YCrCb chroma noise. var_slope~0 argues against poisson. spatial_corr/cross_ch inflated by residual JPEG block structure. Final type decided by full-pipeline verify_signals: speckle:3 matched sigma + clean residual on 5/5 pairs; gaussian_RGB:1 60% sigma diff, YCrCb:3 20% (borderline), poisson:1 40%."
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:2",
+        "thinking": "Round1-compression: block_boundary=1.2736 (0%FP JPEG signal) + dct_zero_ratio=0.539; sigma=3.95 -> signal mode. Estimate severity from bb magnitude, test jpeg:2 first per signal report recommendation."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "thinking": "Round1-noise: full pipeline in physical order noise->JPEG. gaussian_RGB:1 = sigma 0.05*255=12.75; target wavelet sigma 3.95 can be JPEG-suppressed version of this; peeled residual rgb_ratio=1.03 argues against YCrCb; var_slope~0 argues against poisson."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=60%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_speckle:1,compression_jpeg:2",
+        "thinking": "Round1-noise: speckle sev1 c=0.14 multiplicative; peeled residual vm_slope=+1.36 (JPEG:2 peel) indicates variance grows with mean^2 -> speckle-style; rgb_ratio=1.03 equal channel stds. Test against gaussian_RGB:1 which showed sigma 60% too high."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_speckle:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_speckle:2,compression_jpeg:2",
+        "thinking": "Round2 severity scan per SKILL (PARTIAL -> scan +/-1 before switching family): speckle:2 c=0.21. Compare sigma diff vs speckle:1 (40%) to determine direction of mismatch."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=20%)"
+        ],
+        "pipeline": "noise_speckle:2,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "Round2 severity scan continued: speckle:3 c=0.28; speckle:1=40%, speckle:2=20% -> target sigma between; test sev3 to confirm peak."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2",
+        "thinking": "Round2 cross-family: run_full_analysis low-conf GAUSSIAN_YCrCb (cross_ch=0.88 but JPEG can fake it; peeled rgb_ratio=1.03). Test YCrCb:3 (sigma_l=0.07, chroma x1.9) to check if chroma-heavy noise matches sigma/FWHM."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=20%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_poisson:1,compression_jpeg:2",
+        "thinking": "Round2 cross-family: Poisson sev1 c=80, variance proportional to intensity; peeled residual var_slope=-0.07 argued against poisson but JPEG contamination possible. Test as coverage per Round1 rule (poisson/gaussian confusion pair)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)"
+        ],
+        "pipeline": "noise_poisson:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,blur_gaussian:1,compression_jpeg:2",
+        "thinking": "Round2 blur control: run_full_analysis BLUR_UNLIKELY (gm_ratio=1.089>0.85, spectral_slope_ratio=0.982<1.08) but should_still_test due to noise coupling. Add mild gaussian blur sev1 after noise; spectral_slope/wiener checks will show if blur is present in target or not."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "blur:spectral_slope",
+          "blur:wiener_kernel",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=80%)",
+          "compression:block_boundary (diff=24%)"
+        ],
+        "pipeline": "noise_speckle:3,blur_gaussian:1,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 101,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 baseline reference: re-run R0 MATCH candidate to capture numeric verify_signals values (sigma diff, sb6_rgb_ratio of target-sim residual, dct) for typed comparison against boundary candidates; peeled §B vm_slope=1.3645 + equal ch_stds R18.7/G18.6/B19.2 + rgb_ratio=1.0348 support channel-equal multiplicative-type noise; dct_zero_ratio target=0.539."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 102,
+      "hypothesis": {
+        "pipeline": "noise_speckle:4,compression_jpeg:2",
+        "thinking": "R1 boundary probe: R0 stopped severity scan at first MATCH (speckle:3); target wavelet sigma=3.95 is a JPEG-attenuated lower bound of pre-JPEG speckle noise (sev3 mid-tone residual ~30-36/255 pre-JPEG), so the upper severity was never excluded; if sev4 reaches matched noise:sigma too, severity is ambiguous and R0's choice is retained."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:4,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 103,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:2",
+        "thinking": "R1 boundary probe: YCrCb:3 sat exactly at the sigma threshold (20%, sim>target) and the mandatory severity scan +/-1 for the YCrCb family was never completed; YCrCb:2 lowers luma sigma 0.07->0.06 (chroma x1.9->x1.45). Type discriminator: peeled residual ch_stds are equal (R18.7/G18.6/B19.2, rgb_ratio=1.0348), so if the target were truly chroma-heavy the target-sim residual channel imbalance would surface; expected to fail noise:sigma or clean_residual if speckle is correct."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=20%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 104,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:3",
+        "thinking": "R1 boundary probe: JPEG severity was only ever signal-tested at sev2 (block_boundary target=1.2736, 0%FP detector); quality steps are coarse (25/18/12/8/5) so q12 (sev3) was never excluded by a counted signal; change in bb and dct (target 0.539) between sev2/3 will show if severity is ambiguous; R0's peel-residual-std minimum at sev2 is a heuristic, not a counted check."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)",
+          "compression:block_boundary (diff=16%)"
+        ],
+        "pipeline": "noise_speckle:3,compression_jpeg:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 105,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:1",
+        "thinking": "R1 boundary probe: lower JPEG bound never tested; sev1 (quality 25) should lower block_boundary below target 1.2736; if bb stays within 8% here too, JPEG severity is ambiguous between sev1-2 and must be arbitrated by dct (target 0.539) / R0 peel-std minimum at sev2 rather than by the counted bb check alone."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=40%)",
+          "compression:block_boundary (diff=9%)"
+        ],
+        "pipeline": "noise_speckle:3,compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 106,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support validation pair 1: retained R0 pipeline re-checked on independent pair (fresh R1 speckle realization); R1 pair0 baseline MATCH reproduced and no boundary candidate improved (speckle:4 MATCH tie, YCrCb:2 PARTIAL 20%, jpeg:1/3 WEAK 9%/16%)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 107,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support validation pair 2: retained R0 pipeline re-checked on independent pair (fresh R1 speckle realization); R1 pair0 baseline MATCH reproduced and no boundary candidate improved (speckle:4 MATCH tie, YCrCb:2 PARTIAL 20%, jpeg:1/3 WEAK 9%/16%)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 108,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support validation pair 3: retained R0 pipeline re-checked on independent pair (fresh R1 speckle realization); R1 pair0 baseline MATCH reproduced and no boundary candidate improved (speckle:4 MATCH tie, YCrCb:2 PARTIAL 20%, jpeg:1/3 WEAK 9%/16%)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 109,
+      "hypothesis": {
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "thinking": "R1 support validation pair 4: retained R0 pipeline re-checked on independent pair (fresh R1 speckle realization); R1 pair0 baseline MATCH reproduced and no boundary candidate improved (speckle:4 MATCH tie, YCrCb:2 PARTIAL 20%, jpeg:1/3 WEAK 9%/16%)."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "compression:block_boundary"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_speckle:3,compression_jpeg:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [],
+  "signal_ranking": [
+    {
+      "pipeline": "noise_speckle:3,compression_jpeg:2",
+      "verdict": "MATCH (3/3)",
+      "round": 5
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:3,compression_jpeg:2",
+      "verdict": "PARTIAL (sigma diff 20%, borderline)",
+      "round": 6
+    },
+    {
+      "pipeline": "noise_speckle:2,compression_jpeg:2",
+      "verdict": "PARTIAL (sigma diff 20%, borderline)",
+      "round": 4
+    },
+    {
+      "pipeline": "noise_speckle:1,compression_jpeg:2",
+      "verdict": "PARTIAL (sigma diff 40%)",
+      "round": 3
+    },
+    {
+      "pipeline": "noise_poisson:1,compression_jpeg:2",
+      "verdict": "PARTIAL (sigma diff 40%)",
+      "round": 7
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:1,compression_jpeg:2",
+      "verdict": "PARTIAL (sigma diff 60%)",
+      "round": 2
+    },
+    {
+      "pipeline": "noise_speckle:3,blur_gaussian:1,compression_jpeg:2",
+      "verdict": "WEAK (extra blur breaks sigma 80% + bb 24%)",
+      "round": 8
+    }
+  ],
+  "support_validation": {
+    "candidate": "noise_speckle:3,compression_jpeg:2",
+    "pair0": "MATCH (3/3)",
+    "pair1": "MATCH (3/3)",
+    "pair2": "MATCH (3/3)",
+    "pair3": "MATCH (3/3)",
+    "pair4": "MATCH (3/3)",
+    "detail_file": "reflection_support.json"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_speckle",
+        "severity": 3,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "compression_jpeg",
+        "severity": 2,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "pair0 signals: block_boundary=1.2736 (JPEG, 0%FP) + noise sigma=3.95 (Tier 3 coupling). Signal-mode verification (sigma>2, PSNR banned): speckle:3->jpeg:2 = MATCH 3/3 (noise:sigma, noise:clean_residual FWHM<4, compression:block_boundary) on pair0 and all 4 support pairs (5/5). Noise type/sigma estimates are perturbed by the noise-before-JPEG coupling (JPEG applied on noisy input; peeled §B contamination), so noise step stays UNCERTAIN per rules (noise never LIKELY). Compression severity corroborated by peel-residual-std minimum at jpeg:2. Blur ruled out (BLUR_UNLIKELY signals + extra-blur control degraded match). Global ruled out (NO_GLOBAL; ric=0.403 explained by speckle multiplicativity). Alternatives kept: YCrCb:3+jpeg:2 (cross-family, sigma diff 20% borderline) and speckle:2+jpeg:2 (severity lower bound) for post-training PSNR arbitration."
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "R0 verdict=UNCERTAIN (support_psnr_r0=26.75 dB)",
+    "method": "signal reinterpretation (not residual diagnosis): re-ran run_full_analysis on pair0, reproduced peeled §B via peeled_noise_check (jpeg:2 peel), then probed the three untested boundaries (YCrCb severity below sev3, JPEG sev1/3, speckle sev4) plus a fresh 5-pair support validation; 9 test_candidate.py signal-mode calls (rounds 101-109); PSNR never used for noise judgment",
+    "signal_reinterpretation": [
+      {
+        "item": "reproduced_full_analysis",
+        "values": "block_boundary=1.2736, dct_zero_ratio=0.539, unique_G=256; gm_ratio=1.089, spectral_slope_ratio=0.9823; sigma=3.95; variance_ratio=0.9065, mean_shift=-2.7/255, contrast_spread_ratio=0.9939, chroma_ratio=0.8902",
+        "interpretation": "identical to R0: JPEG certain (0%FP bb), no blur (slope ratio 0.982 << 1.08), no global (spread 0.994, mean shift -1%)"
+      },
+      {
+        "item": "peeled_sb6",
+        "values": "extreme_pct=61.79, zero_ratio=0.1326, vm_slope=1.3645, var_slope=-0.0667, spatial_corr=0.6004, rgb_ratio=1.0348, ch_stds=[18.7,18.6,19.2], cross_ch=0.9234",
+        "interpretation": "extreme_pct>50% is the known zero-mean-residual/JPEG artifact (metric counts res<=0); zero_ratio=0.1326 rules out impulse. vm_slope>0 + equal ch_stds -> channel-equal multiplicative (speckle-family) noise, not YCrCb (chroma-heavy would raise rgb_ratio)"
+      },
+      {
+        "item": "ycbcr_flag_reinterpretation",
+        "values": "full_analysis R1 still labels GAUSSIAN_YCrCb low-confidence (cross_ch=0.8819, ric=0.403, gamma_suspect=True)",
+        "interpretation": "cross-ch corr is the documented JPEG-in-YCbCr FP (step2 comment); ric=0.403 is speckle multiplicative FP (|residual| grows with intensity), consistent with vm_slope>0; chroma-heavy YCrCb is contradicted by equal peeled ch_stds (rgb_ratio=1.0348)"
+      },
+      {
+        "item": "ycbcr_boundary",
+        "values": "R0 YCrCb:3 sigma diff=20% (threshold boundary); R1 YCrCb:2 -> PARTIAL, noise:sigma diff=20%",
+        "interpretation": "the untested lower YCrCb severity also fails sigma (sim sigma still above target); YCrCb family inferior to speckle on pair0, R0 YCrCb alternative weakens"
+      },
+      {
+        "item": "jpeg_boundary",
+        "values": "R1 jpeg:3 -> WEAK (block_boundary diff 16%, sigma 40%); jpeg:1 -> WEAK (bb diff 9%, sigma 40%); jpeg:2 baseline -> MATCH (bb diff <8%)",
+        "interpretation": "JPEG severity 2 is uniquely bracketed among sev1-3 by the only counted compression signal (bb); compression LIKELY stands"
+      },
+      {
+        "item": "speckle_upper_boundary",
+        "values": "R1 speckle:4 -> MATCH 3/3 on pair0 (same as sev3 baseline)",
+        "interpretation": "20% sigma tolerance spans sev3-4 under re-randomized speckle; no counted signal separates them -> severity ambiguity 3-4 retained; sev3 kept (R0 first-MATCH rule) with sev4 added as alternative for post-training PSNR arbitration"
+      }
+    ],
+    "candidate_ranking_r1": [
+      {"rank": 1, "pipeline": "noise_speckle:3,compression_jpeg:2", "validation": "MATCH 3/3 pair0 + MATCH 3/3 pairs 1-4 (5/5 fresh R1)", "status": "retained (NO_CHANGE)"},
+      {"rank": 2, "pipeline": "noise_speckle:4,compression_jpeg:2", "validation": "MATCH 3/3 pair0 only", "status": "alternative (tie; no preference evidence)"},
+      {"rank": 3, "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:2", "validation": "PARTIAL (noise:sigma 20%) pair0", "status": "rejected"},
+      {"rank": 4, "pipeline": "noise_speckle:3,compression_jpeg:3", "validation": "WEAK (bb 16%, sigma 40%) pair0", "status": "rejected"},
+      {"rank": 5, "pipeline": "noise_speckle:3,compression_jpeg:1", "validation": "WEAK (bb 9%, sigma 40%) pair0", "status": "rejected"}
+    ],
+    "support_validation_5pair": {
+      "pipeline": "noise_speckle:3,compression_jpeg:2",
+      "pair0": "MATCH (3/3)",
+      "pair1": "MATCH (3/3)",
+      "pair2": "MATCH (3/3)",
+      "pair3": "MATCH (3/3)",
+      "pair4": "MATCH (3/3)",
+      "summary": "5/5 MATCH (fresh R1 re-validation)"
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": "noise_speckle:3,compression_jpeg:2",
+      "reason": "no R1 candidate improved on R0's MATCH (speckle:4 ties but cannot be preferred; YCrCb:2 still PARTIAL; JPEG sev1/3 WEAK). Retained pipeline is 5/5 MATCH on support pairs, so the R1 change rule (majority WEAK->PARTIAL/MATCH improvement) is not met"
+    },
+    "residual_uncertainty": "noise severity 3 vs 4 is signal-indistinguishable (both MATCH pair0); this is the only signal-consistent candidate explanation for support_psnr 26.75 dB that could not be resolved without GT; left to post-training PSNR arbitration via the sev4 alternative",
+    "test_candidate_calls": 9
+  }
+}

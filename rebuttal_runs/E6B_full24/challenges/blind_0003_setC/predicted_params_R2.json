@@ -1,0 +1,77 @@
+{
+  "challenge_id": "blind_0003_setC",
+  "round": "R2",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_lens", 3]],
+  "r1_pipeline": [["blur_glass", 2]],
+  "pipeline": [
+    {"function": "blur_glass", "severity": 2, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "noise_gaussian_RGB", "severity": 1}, {"function": "blur_glass", "severity": 2}],
+      "psnr": null,
+      "stats": {"signal_mode_per_pair": ["MATCH 4/4", "MATCH 4/4", "PARTIAL (noise:sigma diff=50%)", "MATCH 4/4", "WEAK (noise:sigma diff=371%, structured residual FWHM=10.0px)"]},
+      "function_family": "noise+blur",
+      "note": "R2 在改正后的 glass:2 基线下重检噪声: 4/5 对 ≥PARTIAL (R1 在错误 lens 基线下 WEAK 5/5)，形式满足多数改善门；但 pair4(无噪声 sim 时 PSNR 42.88=rmse 1.83，匹配最好) 出现 371% + FWHM 10px → 若目标真含 noise:1 (12.75×0.098≈1.25 经 glass:2 衰减) sigma 应全部一致匹配; 匹配对 (0/1/3) 系目标结构高频 ≈ 衰减噪声幅度 (1.25) 的巧合。SKILL: noise(noise→blur) §B ~54.7%≈随机 → 噪声不可识别, 不采纳"
+    },
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 3}],
+      "psnr": 33.72,
+      "psnr_per_pair": [28.03, 32.0, 31.52, 35.92, 41.12],
+      "stats": {"ci_per_pair": ["9/10", "8/10", "9/10", "9/10", "9/10"], "signal_mode": "MATCH 5/5 (spectral_slope + wiener_kernel)"},
+      "function_family": "blur",
+      "note": "R0 管线; 5 对 PSNR 全部低于 glass:2 (+0.90~+1.76 dB); 训练 support PSNR 27.14 vs glass:2 29.36"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 2}],
+      "psnr": 30.29,
+      "psnr_per_pair": [28.33, 32.24],
+      "stats": {"ci_pair0": "5/10", "ci_pair1": "6/10"},
+      "function_family": "blur",
+      "note": "仅 pair0/1 有数据; PSNR 略高但 CI 显著更差"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 1,
+    "mode": "PSNR (sigma=1.11<2 → 可用; 噪声假设仍按协议用 --mode signal 在 5 对 support 检验)",
+    "support_validation": {
+      "blur_glass:2 (kept)": {
+        "psnr_per_pair": [29.6, 33.61, 33.13, 36.82, 42.88],
+        "psnr_mean": 35.21,
+        "ci_per_pair": ["10/10", "10/10", "10/10", "10/10", "10/10"],
+        "signal_mode": "MATCH 5/5 (blur:spectral_slope + blur:wiener_kernel, 2✓/0✗ per pair) — R1 只做过 PSNR, R2 补齐 signal 验证"
+      },
+      "blur_glass:1 (R2 新测)": {
+        "pair0": {"psnr": 28.61, "ci": "7/10"},
+        "note": "劣于 glass:2 (29.60/10/10), 与 glass:3 (26.42/6/10) 构成 sev1<sev2>sev3 峰值曲线 → severity 峰值确认在 sev2"
+      },
+      "noise_gaussian_RGB:1 + blur_glass:2 (R2 新测, signal 5 对)": {
+        "pair0": "MATCH 4/4 (noise:sigma + noise:clean_residual 均匹配)",
+        "pair1": "MATCH 4/4",
+        "pair2": "PARTIAL (noise:sigma diff=50% 失配, clean_residual 匹配)",
+        "pair3": "MATCH 4/4",
+        "pair4": "WEAK (noise:sigma diff=371%, structured residual FWHM=10.0px)",
+        "gate": "4/5 对 ≥PARTIAL 满足形式门，但 H_noise 预测 sigma 应全对匹配；pair4 失配 + pair2 50% 否定真实噪声"
+      },
+      "peel_comparison": {
+        "peel_glass:2": {"residual_std": 8.4, "spatial_corr": 0.9514, "extreme_pct": 57.54, "noise_prior_sigma_lower_bound": 2.22},
+        "peel_lens:3 (R1)": {"residual_std": 10.1, "spatial_corr": 0.9769, "extreme_pct": 55.2, "noise_prior_sigma_lower_bound": 1.98},
+        "conclusion": "glass:2 剥离残差更小更白 (std 10.1→8.4, spatial_corr 0.977→0.951) → glass:2 对目标解释优于 lens:3; extreme_pct 仍属 SKILL 已知 FP (sigma<5 → 忽略 IMPULSE)"
+      }
+    },
+    "signal_sources": [
+      "full_analysis_R2 与 R1 逐字段一致 (仅 residual_intensity_corr 0.0581→0.0618 微变) → 信号格局不变: gm_ratio=0.5826, spectral_slope_ratio=1.1138, anisotropy=1.222<1.7, glass_score=0.3981>0.25, block_boundary=0.9949, unique_G=233, variance_ratio=0.8566, mean_shift=-0.5/255",
+      "glass severity 曲线: sev1=28.61/CI7 (R2 新测) < sev2=29.60/CI10 (R1) > sev3=26.42/CI6 (R0) → 峰值确认 sev2; x_distortion glass sev1=(σ0.7,shift1,iter1)/sev2=(0.9,2,1)/sev3=(1.2,2,2)",
+      "glass:2 signal 模式 MATCH 5/5 → R1 仅用 PSNR 的选择在信号判据下同样成立; 训练 support PSNR R1=29.36 (+2.22 vs R0 27.14) 佐证 glass>lens 方向",
+      "peeled(glass:2) residual_std=8.4 / spatial_corr=0.9514 优于 peeled(lens:3) 的 10.1 / 0.9769 → 子类型为 glass 更自洽",
+      "noise_prior(peeled glass:2) sigma=2.22 下界, slope=-0.0076 平坦 → 至多 Gaussian RGB 类型; 但 sev1 时 RGB/YCrCb 参数数值相同 (σ_l=0.05×255=12.75), R1 的 YCrCb:1 测试等价",
+      "H_noise 量化预测: noise:1 经 glass:2 双高斯核 (σ0.9, sqrt(Σk²)≈0.098) 衰减 → 后置 σ≈1.25; 若目标真实含 noise:1, target/sim 的 sigma 估计应全对一致匹配; 实测 pair2=50%, pair4=371% 失配",
+      "pair4 是关键判别对: 无噪声 glass:2 sim 时 PSNR=42.88 (rmse≈1.83), 是 5 对中匹配最好的; 在最好的匹配对上噪声 sigma 反而差 371% + FWHM=10px (残差呈结构化而非白化) → 目标不含模拟噪声; 匹配对 (pair0/1/3) 系目标结构高频幅度 ≈ 衰减噪声幅度 1.25 的巧合",
+      "SKILL 信任规则: noise §B 在 noise→blur 顺序下 54.7%≈随机 → 不可用; 噪声存在性/类型标记 UNCERTAIN; R0 的 noise_prior sigma=1.11<2 NO_NOISE 结论不被推翻",
+      "variance_ratio=0.8566/contrast_spread_ratio=0.9142: 合法 contrast_weaken_scale 最小 sev1=0.75 (方差×0.56) 过强不可复现 (R0 实测 22.86dB/CI3), contrast_weaken_stretch sev1 (c=1.0) 为强 S 型色调变换且会抬升 residual_intensity_corr (实测 0.062 低) → 排除; block_boundary/unique_G 排除 JPEG; mean_shift/chroma_ratio 排除 brightness/saturation"
+    ],
+    "rationale": "NO_CHANGE: 保留 blur_glass:2 (R1 pipeline)。R2 信号重释结论: (1) glass:1 新测 28.61dB/CI7 < glass:2 29.60/CI10, 与 glass:3 26.42/CI6 共同确认 severity 峰值在 sev2, 无更优幅度档; (2) glass:2 在 signal 模式 MATCH 5/5 (blur:spectral_slope + wiener_kernel), 补齐 R1 仅 PSNR 验证的缺口; peeled 残差 std/spatial_corr (8.4/0.951) 优于 lens:3 (10.1/0.977); (3) 噪声重检: 改正基线后 4/5 对 ≥PARTIAL 形式满足噪声门, 但该改善不可归因于真实噪声: 若目标含 noise:1 (后置 σ≈1.25), sigma 应全对匹配, 而匹配最好的 pair4 出现 371% + FWHM 10px, pair2 50% 失配 → 匹配对系目标结构高频与衰减噪声幅度 1.25 的巧合; SKILL 明确 noise→blur 下 §B ~54.7%≈随机不可用 → 噪声保持 UNCERTAIN 不采纳。整体 verdict 维持 UNCERTAIN (均值 35.21 在 30-40 区间, pair0 29.60<30); R2 相比 R1 无通过判定标准的新候选 (确定性需 >40dB 或 +2dB: glass:1 不满足; 噪声多数改善为不可识别假阳性), 按 '无改善 → NO_CHANGE' 处理。"
+  }
+}

@@ -1,0 +1,599 @@
+{
+  "challenge_id": "blind_0002_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=0.9969 (<1.05), unique_G=256 ratio=1.0, dct_zero_ratio=0.0237. JPEG 不测试或仅做低成本对照",
+      "blur": "BLUR_UNLIKELY: gm_ratio=5.487 (noise 破坏, 不可用), spectral_slope_ratio=0.9896 (<1.08), FFT_anisotropy=0.00. 无模糊证据",
+      "noise": "sigma=13.84 (wavelet, peeled 重估 16.06); §B: zero_ratio=0.025, vm_slope=-5.92, var_slope=0.653, spatial_corr=0.3917, rgb_ratio=1.5505, cross_ch_corr=0.2973, ch_stds R=32.0/G=21.9/B=34.0; residual_intensity_corr=0.2375",
+      "global": "SATURATION_strengthen_sev5 (low conf): variance_ratio=1.0984, mean_shift=3.3, chroma_ratio=1.6445, clipped_fraction=0.1623; FP 检查 saturation_from_noise=False (粗糙 +2σ 修正)"
+    },
+    "mode": "SIGNAL (sigma=13.84)",
+    "suspected": [
+      "noise_gaussian_YCrCb sev1-2: 通道 std 不对称 R≈B>G (32/21.9/34)，rgb_ratio=1.55>1.4，cross_ch_corr=0.297>0.12；YCrCb sev1 理论 RGB 空间 std≈28.9/19.4/35.2 与观测吻合",
+      "saturation strengthen (chroma_ratio=1.6445)，但 YCrCb 噪声自身即可抬高 chroma ratio (clean chroma std~15 时约 1.6)，可能为 FP"
+    ],
+    "ruled_out": [
+      "impulse: zero_ratio=0.025 (远低于 0.85 稀疏阈值); extreme_pct=51% 为定义缺陷(负残差计为极端), 已知 FP, 忽略",
+      "speckle: vm_slope=-5.92 (非 >0.01)",
+      "poisson: var_slope=0.653 (<1.0)",
+      "compression: block_boundary=0.997, unique_G=256",
+      "blur: spectral_slope_ratio=0.99, anisotropy=0.00"
+    ],
+    "order_hypothesis": "noise (priority=0) → global saturation (priority=2)，物理顺序强制 noise 在前"
+  },
+  "noise_6step_check": {
+    "extreme_pct": 51.27,
+    "vm_slope": -5.9242,
+    "var_slope": 0.653,
+    "spatial_corr": 0.3917,
+    "rgb_ratio": 1.5505,
+    "cross_ch_corr": 0.2973,
+    "ch_stds_rgb": [
+      32.0,
+      21.9,
+      34.0
+    ],
+    "zero_ratio": 0.025,
+    "ivc": 0.5283,
+    "diagnosis": "extreme_pct 定义缺陷(≤0 残差计极端)导致 51% 假阳性, 按 SKILL 已知 FP 忽略; zero_ratio=0.025 否定 impulse; vm_slope=-5.92 否定 speckle; var_slope=0.653 否定 poisson (ivc=0.528 部分来自全局/裁剪结构); spatial_corr=0.3917 因暗区噪声裁剪(16% pixels clipped)产生伪结构; rgb_ratio=1.55 + cross_ch=0.297 + 通道 std R≈B>G → YCrCb 高斯噪声, sev1 (理论 28.9/19.4/35.2 匹配观测 32/21.9/34.0)"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:1",
+        "thinking": "R1: sigma=13.84; ch_stds R32/G21.9/B34 -> YCrCb sev1 theoretical 28.9/19.4/35.2; rgb_ratio=1.55, cross_ch=0.297; not speckle/poisson; no comp/blur"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=32%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 severity scan: YCrCb:1 sigma diff=32% (sim weaker), sev+1 -> luma 15.3/chroma 22.2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:1",
+        "thinking": "R2 control: RGB baseline (sigma 12.75 equal-channel). If YCrCb chroma signature real, equal-channel RGB should fail sigma/channel asymmetry"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=57%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:1",
+        "thinking": "R2 cross-family: noise winner + mildest YCrCb saturation (scale 2). If residual stays clean and global signals match, saturation not excluded; if mismatch, global FP confirmed"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=47%)",
+          "global:mean_shift (diff=0.0076)",
+          "global:variance_ratio (diff=377%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:1",
+        "thinking": "R2 compression control: bb=0.997/unique_G=256 suggests no JPEG; verify mild JPEG sev1 does not improve and check bb/dct signals"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=92%)",
+          "compression:block_boundary (diff=51%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R3 support-verify pair1: final candidate cross-pair consistency check"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R3 support-verify pair2: final candidate cross-pair consistency check"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R3 support-verify pair3: final candidate cross-pair consistency check"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R3 support-verify pair4: final candidate cross-pair consistency check"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,contrast_strengthen_scale:1",
+        "thinking": "R1 重释: variance_ratio=1.0984 与纯 YCrCb:2 噪声方差贡献(每通道 std~32/22/34, 平均噪声方差~1176 对应 ratio~+0.10)一致; 若真实存在 contrast_strengthen(scale 1.4, 方差x1.96)则 variance_ratio 应远大于 1.098. 检验 contrast 是否为被忽略步骤"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0119)",
+          "global:variance_ratio (diff=598%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,brightness_brighten_gamma_RGB:1",
+        "thinking": "R1 重释: residual_intensity_corr=0.2424 + gamma_suspect_from_noise=true, 但 clipped_fraction=16% 的暗区零均值噪声裁剪同样产生残差-强度相关; 若真实有 gamma(0.8) 则 mean_shift 应显著为正(>+25 灰阶). 检验 gamma 是否为被忽略步骤"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0524)",
+          "global:variance_ratio (diff=87%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,brightness_brighten_gamma_RGB:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_HSV:1",
+        "thinking": "R1 重释: full_analysis 原始检出 saturation_detected_raw=true, chroma_ratio=1.6445; 但 YCrCb:2 噪声在 Cr/Cb 上加 sigma=22.2, 若 clean chroma std~17 则 ratio~1.6 可完全解释该值. 用 HSV 族(scale 3.0)复核饱和度是否为 FP"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0680)",
+          "global:variance_ratio (diff=17%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_HSV:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2",
+        "thinking": "R1 重释: 目标残差通道 std R32/G21.9/B34 (rgb_ratio=1.55) 只能由 YCrCb 色度噪声解释; 但需以同强度 RGB:2(sigma=25.5 等通道) 作对照排除等通道假设, 若 RGB:2 亦匹配则类型不可辨"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 5对复核 pair0: R0 管线独立复测(新噪声实现), 检验 sigma+残差无结构是否稳定"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 5对复核 pair1: R0 管线独立复测(新噪声实现), 检验 sigma+残差无结构是否稳定"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 5对复核 pair2: R0 管线独立复测(新噪声实现), 检验 sigma+残差无结构是否稳定"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 5对复核 pair3: R0 管线独立复测(新噪声实现), 检验 sigma+残差无结构是否稳定"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "thinking": "R1 5对复核 pair4: R0 管线独立复测(新噪声实现), 检验 sigma+残差无结构是否稳定"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_gaussian_YCrCb:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [],
+  "signal_ranking": [
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "pair": 0,
+      "verdict": "MATCH",
+      "mismatches": []
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "pair": 1,
+      "verdict": "MATCH",
+      "mismatches": []
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "pair": 2,
+      "verdict": "MATCH",
+      "mismatches": []
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "pair": 3,
+      "verdict": "MATCH",
+      "mismatches": []
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "pair": 4,
+      "verdict": "MATCH",
+      "mismatches": []
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:1",
+      "pair": 0,
+      "verdict": "WEAK",
+      "mismatches": [
+        "noise:sigma (32%)"
+      ]
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:1",
+      "pair": 0,
+      "verdict": "WEAK",
+      "mismatches": [
+        "noise:sigma (57%)"
+      ]
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_YCrCb:1",
+      "pair": 0,
+      "verdict": "WEAK",
+      "mismatches": [
+        "noise:sigma (47%)",
+        "global:mean_shift (0.0076)",
+        "global:variance_ratio (377%)"
+      ]
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2,compression_jpeg:1",
+      "pair": 0,
+      "verdict": "WEAK",
+      "mismatches": [
+        "noise:sigma (92%)",
+        "compression:block_boundary (51%)"
+      ]
+    }
+  ],
+  "peeled_checks": [
+    {
+      "pipeline": "",
+      "residual_std": 30.0,
+      "noise_prior_sigma": 16.06,
+      "ch_stds": [
+        32.0,
+        21.9,
+        34.0
+      ],
+      "note": "raw residual §B; extreme_pct=51.27% 为定义缺陷假阳性(负残差计极端), zero_ratio=0.025 否定 impulse"
+    },
+    {
+      "pipeline": "noise_gaussian_YCrCb:2",
+      "residual_std": 41.6,
+      "noise_prior_sigma": 22.49,
+      "ch_stds": [
+        44.9,
+        30.9,
+        47.1
+      ],
+      "note": "sigma=22.49≈√2×16.06, std=41.6≈√2×30.0 → 噪声强度精确匹配, 残差无剩余确定性结构"
+    }
+  ],
+  "qwen_gate": {
+    "available": false,
+    "triggered": false,
+    "reason": "sigma=13.84 > 10, SKILL Step 0.5 门控未触发, 未使用 API"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_gaussian_YCrCb",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "alternatives": [],
+    "overall_verdict": "UNCERTAIN",
+    "tier": 2,
+    "rationale": "单步随机噪声。5/5 对 verify_signals MATCH (sigma + clean_residual)。剥离 YCrCb:2 后残差 noise_prior sigma=22.49≈√2×16.06、std=41.6≈√2×30.0 → 强度精确匹配、无剩余结构。对照全失败: RGB:1 sigma 57%; YCrCb:1 sigma 32%; +饱和 global 三项失配(variance_ratio 377%); +JPEG bb 51%/sigma 92%。compression/blur/brightness 信号排除。按 exp37 noise 永不 LIKELY → UNCERTAIN。",
+    "verification_pairs": {
+      "pair0": "MATCH",
+      "pair1": "MATCH",
+      "pair2": "MATCH",
+      "pair3": "MATCH",
+      "pair4": "MATCH"
+    }
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "mode": "SIGNAL (sigma=13.84)",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 31.49 dB)",
+    "initial_analysis_R1": "pair0 重跑 run_full_analysis 与 R0 信号一致: block_boundary=0.9969, unique_G=256; spectral_slope_ratio=0.9896, anisotropy=0.00; sigma=13.84; variance_ratio=1.0984, mean_shift=3.3, clipped_fraction=0.1623, chroma_ratio=1.6445, residual_intensity_corr=0.2424",
+    "signal_reinterpretation": [
+      {
+        "signal": "variance_ratio=1.0984 (contrast_detected_raw=false 但为非 1)",
+        "value": 1.0984,
+        "reinterpretation": "纯 YCrCb:2 噪声平均通道方差 ~(34.7^2+23.3^2+42.2^2)/3≈1176, 对应 clean var~12000 时 ratio≈1.098, 无需 contrast; contrast_strengthen sev1 (scale=1.4, 方差x1.96) 会使 ratio≈2.1 远超观测",
+        "verification": "候选 noise_gaussian_YCrCb:2,contrast_strengthen_scale:1 → WEAK, global:variance_ratio diff=598%, global:mean_shift diff=0.0119 → 排除 contrast"
+      },
+      {
+        "signal": "residual_intensity_corr=0.2424 + gamma_suspect_from_noise=true",
+        "value": 0.2424,
+        "reinterpretation": "clipped_fraction=0.1623 的暗区: 零均值噪声负向裁剪为 0 而正向保留 → 残差与强度负相关且均值 +3.3 灰阶; 属单步噪声裁剪效应, 非 gamma; brightness gamma 系列 sev1 均使 mean_shift ≥ +25 灰阶",
+        "verification": "候选 noise_gaussian_YCrCb:2,brightness_brighten_gamma_RGB:1 → WEAK, global:mean_shift diff=0.0524 (≈13.4 灰阶), global:variance_ratio diff=87% → 排除 gamma/brightness"
+      },
+      {
+        "signal": "saturation_chroma_ratio=1.6445 (saturation_detected_raw=true)",
+        "value": 1.6445,
+        "reinterpretation": "YCrCb:2 在 Cr/Cb 注入 sigma_l*1.45=22.2, clean chroma std~17 时 sqrt(17^2+22.2^2)/17≈1.6 可完全解释; 非真实饱和度增强",
+        "verification": "候选 noise_gaussian_YCrCb:2,saturate_strengthen_HSV:1 → WEAK, global:mean_shift diff=0.0680, global:variance_ratio diff=17% → 排除 saturation (与 R0 +saturate_strengthen_YCrCb:1 结果一致)"
+      },
+      {
+        "signal": "目标残差通道 std R32.0/G21.9/B34.0 (rgb_ratio=1.5505, cross_ch_corr=0.2973)",
+        "value": "R32.0/G21.9/B34.0",
+        "reinterpretation": "R≈B>G 的不对称通道谱是 YCrCb 色度噪声指纹; YCrCb:2 理论 RGB std 34.7/23.3/42.2 (B 通道因暗区裁剪降至 34), 等通道 RGB 噪声不可能产生该不对称",
+        "verification": "peeled(noise_gaussian_YCrCb:2) 残差 ch_stds 44.9/30.9/47.1 = √2×(31.7/21.8/33.3) 与目标残差逐通道吻合; noise_prior 输出 predicted_type=noise_gaussian_YCrCb (channel sigma ratio=1.4)"
+      },
+      {
+        "signal": "noise_prior sigma=13.84 (severe boundary)",
+        "value": 13.84,
+        "reinterpretation": "YCrCb sev 边界: sev1 luma 12.75 但 chroma 12.75 → RGB 谱偏低; sev2 luma 15.3/chroma 22.2 与观测强度吻合; 估算器对裁剪噪声存在同向下偏 (~0.9×), 目标与模拟可比",
+        "verification": "R0 YCrCb:1 → sigma 差 32% WEAK; YCrCb:2 → MATCH; 本轮 5 对复核 YCrCb:2 均 MATCH"
+      },
+      {
+        "signal": "block_boundary=0.9969, unique_G=256, dct_zero_ratio=0.0237",
+        "value": "0.9969/256/0.0237",
+        "reinterpretation": "0% FP 压缩信号全部阴性, 无 JPEG/量化; dct_zero_ratio 远低于 JPEG 受累水平",
+        "verification": "R0 对照 YCrCb:2+compression_jpeg:1 → bb 差 51% WEAK, 不再重复"
+      },
+      {
+        "signal": "spectral_slope_ratio=0.9896, FFT_anisotropy=0.00; gm_ratio=5.487 (noise 破坏不可用)",
+        "value": "0.9896/0.00",
+        "reinterpretation": "噪声下 spectral_slope 仍可用 (±0.03 偏移), ratio 0.99 远离 1.08 阈值; 剥离噪声后残差 FWHM<4 → 无 blur 结构",
+        "verification": "peeled 残差 noise:clean_residual MATCH (FWHM<4px) 排除 blur; 未额外消耗候选预算"
+      }
+    ],
+    "peeled_check_R1": {
+      "pipeline_stripped": "noise_gaussian_YCrCb:2",
+      "residual_std": 41.6,
+      "noise_prior_sigma": 22.49,
+      "ch_stds": [44.9, 30.9, 47.1],
+      "noise_prior_predicted_type": "noise_gaussian_YCrCb",
+      "channel_sigma_ratio": 1.4,
+      "interpretation": "std 41.6≈√2×30.0, sigma 22.49≈√2×16.06, 通道谱=√2×目标通道谱 → 强度与通道结构逐项匹配, 残差无确定性结构。§B extreme_pct=53% 为已知定义缺陷 (负残差计极端), zero_ratio=0.065 否定 impulse; vm_slope=25.5 与 var_slope=-0.039 受裁剪伪结构污染, 不可作为 speckle/poisson 证据"
+    },
+    "candidate_ranking_R1": [
+      {"rank": 1, "pipeline": "noise_gaussian_YCrCb:2", "pairs": [0,1,2,3,4], "verdict": "MATCH×5", "note": "R1 全新噪声实现独立复核 (rounds 14-18), 维持 R0"},
+      {"rank": 2, "pipeline": "noise_gaussian_RGB:2", "pairs": [0], "verdict": "MATCH", "note": "等强度等通道对照; verify sigma+FWHM 不可区分; 通道对称性不符 (rgb_ratio≈1.0 vs 1.55) → 低优先 alternative"},
+      {"rank": 3, "pipeline": "noise_gaussian_YCrCb:2,saturate_strengthen_HSV:1", "pairs": [0], "verdict": "WEAK", "note": "global:mean_shift diff=0.0680, variance_ratio diff=17%"},
+      {"rank": 4, "pipeline": "noise_gaussian_YCrCb:2,brightness_brighten_gamma_RGB:1", "pairs": [0], "verdict": "WEAK", "note": "global:mean_shift diff=0.0524, variance_ratio diff=87%"},
+      {"rank": 5, "pipeline": "noise_gaussian_YCrCb:2,contrast_strengthen_scale:1", "pairs": [0], "verdict": "WEAK", "note": "global:variance_ratio diff=598%, mean_shift diff=0.0119"}
+    ],
+    "support_verification_R1": {
+      "pair0": "MATCH",
+      "pair1": "MATCH",
+      "pair2": "MATCH",
+      "pair3": "MATCH",
+      "pair4": "MATCH"
+    },
+    "rounds_used": 1,
+    "hard_termination_triggered": false,
+    "new_candidates_tested": 4,
+    "test_candidate_calls": 9,
+    "decision": "NO_CHANGE",
+    "final_pipeline": [
+      {"function": "noise_gaussian_YCrCb", "severity": 2, "verdict": "UNCERTAIN"}
+    ],
+    "rationale": "R0 管线已 5/5 MATCH 达上限, 无候选实现多数对 WEAK→PARTIAL/MATCH 改善; 三组原始 global 检出 (variance_ratio / residual_intensity_corr / chroma_ratio) 被噪声+暗区裁剪解释并被候选证伪; 通道不对称证据 (R≈B>G, rgb_ratio=1.55; peeled √2 通道谱匹配) 维持 YCrCb 而非 RGB。NO_CHANGE, verdict=UNCERTAIN (exp37: noise 永不 LIKELY)。"
+  }
+}

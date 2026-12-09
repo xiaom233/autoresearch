@@ -1,0 +1,66 @@
+{
+  "challenge_id": "blind_0011_setC",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["blur_gaussian", 4]],
+  "r1_pipeline": [["noise_speckle", 1], ["blur_gaussian", 4]],
+  "support_psnr_r0": 23.6,
+  "candidates_tested": [
+    {
+      "rank": 1,
+      "pipeline": "noise_speckle:1,blur_gaussian:4",
+      "verification": "signal (5 对 support) + 差分全信号 (pair0)",
+      "support_pairs": {"pair0": "PARTIAL(3/4, FWHM=14px)", "pair1": "PARTIAL(3/4, FWHM=14px)", "pair2": "PARTIAL(3/4, FWHM=12px)", "pair3": "PARTIAL(3/4, FWHM=12px)", "pair4": "PARTIAL(3/4, FWHM=12px)"},
+      "differential_pair0": {"unique_G": 245, "residual_intensity_corr": 0.354, "variance_ratio": 0.8550, "mean_shift": -1.60, "chroma_ratio": 0.8970, "clipped_fraction": 0.0054, "target": {"unique_G": 242, "residual_intensity_corr": 0.368, "variance_ratio": 0.8438, "mean_shift": -1.80, "chroma_ratio": 0.8960, "clipped_fraction": 0.0042}},
+      "outcome": "SELECTED"
+    },
+    {
+      "rank": 2,
+      "pipeline": "noise_gaussian_RGB:1,blur_gaussian:4",
+      "verification": "signal (pair0) + 差分全信号 (pair0)",
+      "support_pairs": {"pair0": "PARTIAL(3/4, FWHM=56px)"},
+      "differential_pair0": {"unique_G": 248, "residual_intensity_corr": 0.267, "variance_ratio": 0.8763, "mean_shift": -0.80, "chroma_ratio": 0.9093, "clipped_fraction": 0.0},
+      "outcome": "REJECTED",
+      "reject_reason": "信号无关噪声不产生强度相关：ric 0.267 ≈ blur-only 0.241，未解释 target 0.368；FWHM 56px（speckle 14px）"
+    },
+    {
+      "rank": 3,
+      "pipeline": "noise_speckle:2,blur_gaussian:4",
+      "verification": "signal (pair0) + 差分全信号 (pair0)",
+      "support_pairs": {"pair0": "PARTIAL(3/4, FWHM=18px)"},
+      "differential_pair0": {"unique_G": 238, "residual_intensity_corr": 0.419, "variance_ratio": 0.8236, "mean_shift": -2.20, "chroma_ratio": 0.8904, "clipped_fraction": 0.0054},
+      "outcome": "REJECTED",
+      "reject_reason": "severity 过冲：ric/vr/ms/chroma/uG 全部越过 target（target ric 0.368 / vr 0.8438 / ms -1.80 / uG 242）→ sev1 为整数最优"
+    },
+    {
+      "rank": 4,
+      "pipeline": "blur_gaussian:4,compression_jpeg:1",
+      "verification": "psnr + 差分全信号 (pair0)",
+      "pair0_psnr": 34.50,
+      "differential_pair0": {"block_boundary": 1.9364, "unique_G": 256, "dct_zero_ratio": 0.8811},
+      "outcome": "REJECTED",
+      "reject_reason": "物理正确顺序下 JPEG q25 使 block_boundary 1.9364 ≫ target 1.0039 且 PSNR 34.50<37.64 → compression 双重排除"
+    },
+    {
+      "rank": 5,
+      "pipeline": "blur_gaussian:4 (R0 main control)",
+      "verification": "psnr (pair0) + 差分全信号 (pair0)",
+      "pair0_psnr": 37.64,
+      "differential_pair0": {"unique_G": 254, "residual_intensity_corr": 0.241, "variance_ratio": 0.8942, "mean_shift": -0.50, "chroma_ratio": 0.9033, "clipped_fraction": 0.0079},
+      "outcome": "SUPERSEDED",
+      "reject_reason": "6 项差分信号与 target 系统性偏离（见上），被 speckle:1 全面解释"
+    }
+  ],
+  "test_candidate_calls": 9,
+  "best_validation": "noise_speckle:1,blur_gaussian:4: 5/5 support PARTIAL (3/4)；pair0 差分 6/6 信号收敛 target（uG 245 vs 242, ric 0.354 vs 0.368, vr 0.8550 vs 0.8438, ms -1.60 vs -1.80, chroma 0.8970 vs 0.8960, clip 0.0054 vs 0.0042）；RGB 对照、speckle:2、blur-only、blur4+jpeg1 全部被差分信号或 PSNR 拒绝",
+  "signal_sources": [
+    "剥离去 blur4 的 §B: vm_slope=0.157 (>0.01 → speckle 映射), var_slope=-0.007 (排除 poisson), ch_stds R3.7>G3.3>B1.8 (乘性/强度相关)",
+    "target vs blur4 模拟差分: ric 0.368 vs 0.241 (残差-强度相关未解释), variance_ratio 0.8438 vs 0.8942, mean_shift -1.80 vs -0.50, unique_G 242 vs 254, chroma 0.8960 vs 0.9033, clipped 0.0042 vs 0.0079",
+    "target vs speckle:1+blur4 差分: 上述 6 项全部收敛 (uG 245, ric 0.354, vr 0.8550, ms -1.60, chroma 0.8970, clip 0.0054)",
+    "severity 三角定位: blur-only < speckle:1 ≈ target < speckle:2（ric 0.241 / 0.354 / 0.368 / 0.419）",
+    "FWHM 结构检查不可通过原因: blur 核残差主导（speckle 12-14px vs RGB 54-56px；blur-only 模拟与 target 的 kernel 残差为结构性）；noise:sigma 检查无判别力（blur-only 模拟 sigma 亦=1.11）",
+    "compression 排除: blur→jpeg1 模拟 block_boundary 1.9364 vs target 1.0039, PSNR 34.50",
+    "global 排除: contrast_weaken:1 R0 24.62dB；mean_shift -1.8 远低于 brightness 最小档 ±25.5 级；差分显示方差/色度已由 blur+speckle 解释"
+  ],
+  "reason": "R0 的 UNCERTAIN 根因是噪声判定用了 PSNR 与受污染 FWHM（SKILL 明确禁用 PSNR 做噪声选型），导致唯一未建模类别（noise）被搁置。R1 改用差分全信号闭环：先量化 blur4 未解释项，再用 §B 信号 (vm_slope) 选出 speckle，验证 6 项差分信号全部收敛且优于 gaussian_RGB 对照；severity 扫描确认 sev1 为整数最优；5/5 support signal 达 PARTIAL（多数对 PARTIAL 满足 CHANGE 条件）。compression（双顺序）与 global（强度不可达）被决定性排除，blur_gaussian:4 保留。noise 步按 SKILL 永不 LIKELY → 整体 UNCERTAIN，等待 training-PSNR 仲裁。"
+}

@@ -1,0 +1,64 @@
+{
+  "challenge_id": "blind_0011_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["noise_speckle", 1], ["blur_gaussian", 4]],
+  "pipeline": [
+    {"function": "noise_speckle", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "blur_gaussian", "severity": 4, "verdict": "LIKELY"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "noise_speckle", "severity": 2}, {"function": "blur_gaussian", "severity": 4}],
+      "signal_verdict_pair0": "PARTIAL (3✓/1✗, FWHM=18.0px)",
+      "psnr_pair0_r0": 37.91,
+      "rank": 2,
+      "note": "噪声 severity+1: FWHM 18>14 且 PSNR 37.91<39.91, 劣于基线"
+    },
+    {
+      "pipeline": [{"function": "noise_speckle", "severity": 1}, {"function": "blur_gaussian", "severity": 5}],
+      "signal_verdict_pair0": "WEAK (2✓/2✗, blur:spectral_slope diff=0.206)",
+      "psnr_pair0_r0": 38.15,
+      "rank": 3,
+      "note": "模糊 severity+1: signal mode 引入 spectral_slope 失配, 判决降为 WEAK"
+    },
+    {
+      "pipeline": [{"function": "noise_gaussian_RGB", "severity": 2}, {"function": "blur_gaussian", "severity": 4}],
+      "signal_verdict_pair0": "PARTIAL (3✓/1✗, FWHM=50.0px)",
+      "psnr_pair0_r0": null,
+      "rank": 4,
+      "note": "加性对照公平 severity (post-blur 可见 sigma≈1.8/255 与 noise_prior 1.85 相当): FWHM=50px 远劣于 speckle:1 (14px) → 排除加性噪声"
+    },
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 4}],
+      "signal_verdict_pair0": null,
+      "psnr_pair0_r0": 34.32,
+      "rank": 5,
+      "note": "R0 跨族 blur 替代 (PSNR 34.32 < gaussian 35.61), R1 未复测"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "SIGNAL (noise 含 seed 失配 → PSNR 仅作辅助, verify_signals 为主判据)",
+    "trigger_resolution": "R0 support training PSNR=27.80 (UNCERTAIN). R1 重跑 run_full_analysis 信号与 R0 一致 (仅 residual_intensity_corr 0.1248→0.1127); 5 对 support signal 验证 + 3 个新候选: 无候选改善, R0 管线维持",
+    "signal_reinterpretation": [
+      "被误判的信号: verify_signals residual_autocorr_fwhm<4px 阈值假设纯噪声残差; 本挑战 noise→blur 顺序使噪声残差经 sigma=4 高斯模糊, 残差 autocorr FWHM 期望 ~7px 且受亮度调制/裁剪偏置放大至 12-14px → 该阈值对 noise→blur 管线物理不可达, PARTIAL (3✓/1✗) 即正确管线的预期上限",
+      "噪声类型: 非对称 255-饱和 (+1.37pp 而 0-饱和不变) + peeled intensity_var_corr=0.8964 + vm_slope=0.0115>0.01 → 乘性 speckle; 公平对照 gaussian_RGB:2 (post-blur 可见 sigma≈1.8/255≈noise_prior 1.85) FWHM=50px ≫ speckle:1 14px → 排除加性 (R0 的 gaussian_RGB:4 sigma=0.2 属过强不公平对照, 本轮修正)",
+      "噪声 severity: speckle:2 使 FWHM 18>14 且 PSNR 37.91<39.91; noise_prior sigma=1.85 与 speckle:1 经 blur:4 衰减后的可见 sigma 一致 → sev1",
+      "模糊 severity: DT 由 gm_ratio=0.1811 估计 sev5 属边界; signal mode blur:5 使 blur:spectral_slope diff=0.206>0.08 失配、verdict 降为 WEAK → blur:4 确认 (spectral_slope+wiener_kernel 在 5/5 对均匹配)",
+      "压缩: block_boundary=1.0017 (0%FP 规则) + unique_G=244>200 + R0 support CI block diff≤0.005 → 无 JPEG; dct_zero_ratio=0.827 属 blur 平滑导致的低 DCT 活动, 不触发",
+      "global: mean_shift=-2.3/255 远低阈值, variance_ratio=0.857/blur+speckle 可解释, clipped_fraction=0.0211 由 speckle 亮部裁剪切合解释 → NO_GLOBAL 维持",
+      "noise_prior_sigma=1.85 (<2 边界) 为 blur 衰减后可见噪声; peeled sigma=3.71 为剥离后含裁剪偏置的上界; 两者与 speckle:1 兼容"
+    ],
+    "support_verification": {
+      "candidate": "noise_speckle:1,blur_gaussian:4",
+      "pair0": {"verdict": "PARTIAL", "matched": "blur:spectral_slope, blur:wiener_kernel, noise:sigma", "mismatch": "noise:structured_residual FWHM=14.0px", "decision": "KEEP"},
+      "pair1": {"verdict": "PARTIAL", "matched": "blur:spectral_slope, blur:wiener_kernel, noise:sigma", "mismatch": "noise:structured_residual FWHM=12.0px", "decision": "KEEP"},
+      "pair2": {"verdict": "PARTIAL", "matched": "blur:spectral_slope, blur:wiener_kernel, noise:sigma", "mismatch": "noise:structured_residual FWHM=14.0px", "decision": "KEEP"},
+      "pair3": {"verdict": "PARTIAL", "matched": "blur:spectral_slope, blur:wiener_kernel, noise:sigma", "mismatch": "noise:structured_residual FWHM=12.0px", "decision": "KEEP"},
+      "pair4": {"verdict": "PARTIAL", "matched": "blur:spectral_slope, blur:wiener_kernel, noise:sigma", "mismatch": "noise:structured_residual FWHM=12.0px", "decision": "KEEP"}
+    },
+    "rationale": "R1 信号重释确认 R0 管线: blur_gaussian:4 的 spectral_slope/Wiener 核信号在 5/5 对匹配 (blur:5 反而 spectral_slope 失配 → sev4 确认); noise_speckle:1 由非对称饱和+intensity_var_corr+公平加性对照 (FWHM 50 vs 14) 确认类型, sev2 更差. 唯一失配信号 residual FWHM 为 noise→blur 顺序的物理必然 (模糊后噪声残差自相关>7px), 非错误证据. 3 个新候选均未使多数对由 WEAK→PARTIAL/MATCH (基线已为 5/5 PARTIAL, 无 WEAK→ 改善) → NO_CHANGE. noise 步骤维持 UNCERTAIN (seed 失配, 永不 LIKELY)."
+  }
+}

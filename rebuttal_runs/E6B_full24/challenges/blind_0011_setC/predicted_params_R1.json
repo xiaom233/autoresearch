@@ -1,0 +1,49 @@
+{
+  "challenge_id": "blind_0011_setC",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["blur_gaussian", 4]],
+  "pipeline": [
+    {"function": "noise_speckle", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "blur_gaussian", "severity": 4, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 4}],
+      "function_family": "blur-only (R0 main)",
+      "support_psnr_sim": {"pair0": 37.64, "pair1": 36.27, "pair2": 41.1, "pair3": 38.75, "pair4": 43.34, "mean": 39.42},
+      "verify_signals_pair0": "MATCH (blur only, 噪声检查不触发)",
+      "verdict": "UNCERTAIN",
+      "reason": "R0 主候选。R1 差分信号显示 blur-only 模拟在 6 项 target 残差信号上系统性偏离（unique_G 254 vs 242, ric 0.241 vs 0.368, variance_ratio 0.8942 vs 0.8438, mean_shift -0.50 vs -1.80, chroma 0.9033 vs 0.8960, clipped 0.0079 vs 0.0042），保留为 training-PSNR 仲裁备份。"
+    },
+    {
+      "pipeline": [{"function": "noise_gaussian_RGB", "severity": 1}, {"function": "blur_gaussian", "severity": 4}],
+      "function_family": "noise+blur",
+      "support_psnr_sim": {"pair0": 38.72, "pair1": 37.5, "pair2": 40.34, "pair3": 38.77, "pair4": 42.29, "mean": 39.52},
+      "verify_signals_pair0": "PARTIAL (3/4, FWHM=56px)",
+      "verdict": "UNCERTAIN",
+      "reason": "跨族对照（sev1 时 YCrCb:1 与 RGB 等价，不单列）。信号无关噪声无法解释 target ric=0.368（RGB 模拟 0.267 ≈ blur-only 0.241）及方差/均值漂移；6 项差分信号全部劣于 speckle:1。保留为去噪步骤类型错误时的备份。"
+    },
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 5}],
+      "function_family": "blur",
+      "psnr_rgb_pair0": 36.54,
+      "verdict": "UNCERTAIN",
+      "reason": "跨族 blur 备份；pair0 PSNR 36.54 < gaussian:4 37.64。"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "SIGNAL（含 noise 候选禁用 PSNR）+ 差分全信号（--output-sim 模拟图跑 run_full_analysis）",
+    "rationale": "R1 信号重释（非 residual 诊断）：(1) 差分校准——blur_gaussian:4 模拟图经 run_full_analysis 重跑后与 target 逐项对比，识别 6 项 blur 未解释信号：unique_G 242 vs 254, residual_intensity_corr 0.368 vs 0.241, variance_ratio 0.8438 vs 0.8942, mean_shift -1.80 vs -0.50, chroma_ratio 0.8960 vs 0.9033, clipped_fraction 0.0042 vs 0.0079；(2) 被 R0 忽略的 §B 信号：剥离去 blur4 后 vm_slope=0.157 (>0.01 → speckle 信号), var_slope=-0.007 排除 poisson, ch_stds R3.7>G3.3>B1.8 指示强度相关/乘性噪声；(3) 预置 noise_speckle:1 后 6 项差分信号全部向 target 收敛（uG 245, ric 0.354, vr 0.8550, ms -1.60, chroma 0.8970, clip 0.0054），而 gaussian_RGB:1 对照仅解释 uG/vr 且 ric=0.267 不动（信号无关噪声不产生强度相关）；(4) severity 扫描 noise_speckle:2 全面过冲（ric 0.419, vr 0.8236, ms -2.20），sev1 为整数最优；(5) 5 对 support signal 验证 5/5 PARTIAL (3/4)——FWHM 12-14px（RGB 对照 54-56px），该结构检查被 blur 核残差主导，属已知不可通过项（noise_prior sigma 在 blur-only 模拟上同为 1.11，亦无判别力，故以差分全信号为主判据）；(6) compression 双重排除：物理正确顺序 blur→JPEG q25 模拟 block_boundary=1.9364（target 1.0039）且 PSNR 34.50 < 37.64；global 无匹配强度（contrast_weaken:1=0.75 过强→24.62dB，brightness 最小档 ±25.5 级远超 mean_shift -1.8，差分显示 blur+speckle 已解释方差/色度）。最终 CHANGE：noise_speckle:1 → blur_gaussian:4；blur 步 PSNR 30-40 → UNCERTAIN，噪声步按 SKILL 永不 LIKELY → 整体 UNCERTAIN。",
+    "support_verification": {
+      "noise_speckle:1,blur_gaussian:4": {"pair0": "PARTIAL(3/4, FWHM=14px)", "pair1": "PARTIAL(3/4, FWHM=14px)", "pair2": "PARTIAL(3/4, FWHM=12px)", "pair3": "PARTIAL(3/4, FWHM=12px)", "pair4": "PARTIAL(3/4, FWHM=12px)", "majority": "5/5 PARTIAL"},
+      "noise_gaussian_RGB:1,blur_gaussian:4": {"pair0": "PARTIAL(3/4, FWHM=56px)"},
+      "noise_speckle:2,blur_gaussian:4": {"pair0": "PARTIAL(3/4, FWHM=18px)"},
+      "blur_gaussian:4 (R0 control)": {"pair0_psnr": 37.64}
+    },
+    "blur_step_evidence": "gm_ratio=0.2301, spectral_slope_ratio=1.4195, residual_anisotropy=1.2932<1.7(非 motion), glass_score=0.0353<0.25(非 glass)；gaussian sev4 PSNR 峰值（sev3 34.17 / sev4 37.64 / sev5 35.85, pair0），lens:5 36.54 更差；support sim PSNR 36.27-43.34（2 对 ≥40dB, CI 10/10）。",
+    "test_candidate_calls": 9
+  }
+}

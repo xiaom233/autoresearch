@@ -1,0 +1,41 @@
+{
+  "challenge_id": "blind_0004_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_motion", 1]],
+  "pipeline": [
+    {"function": "blur_motion", "severity": 1, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": "blur_motion:2",
+      "psnr": 36.81,
+      "r1_fresh_5pair_mean": 26.32,
+      "ci_pass": "6-9/10 (R1 fresh)",
+      "function_family": "blur/motion",
+      "note": "R0 的 pair0 36.81dB 被 R1 新抽样证伪为角度幸运: R1 同批 5 次新抽样均值仅 26.32dB (较 motion:1 fresh 33.50 低 7.18dB), CI 亦降至 6-9/10; 仿真指纹过模糊 (gm 0.391 vs target 0.495, slope 1.125 vs 1.055)。仅作严重度备选"
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr": 31.64,
+      "ci_pass": "6/10 (pair0)",
+      "function_family": "blur/gaussian",
+      "note": "R1 封闭 gaussian 家族唯一未扫的 sev1 档: pair0 31.64dB/CI 6/10 (motion 同 pair0 fresh 27.91dB/CI 9/10), hf_lf 偏差 13% 无方向性 → 低置信跨族备份"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 1,
+    "ci_pass_rate": "motion:1 5/5 对 CI 9-10/10",
+    "mode": "PSNR (sigma=0.62, NO_NOISE)",
+    "signal_reanalysis_R1": [
+      "step3 blur 提前 return 是噪声分支误判的连锁产物: step2 输出 GAUSSIAN_YCrCb(low) → has_noise=True → 用 spectral_slope 阈值 1.08 判模糊, slope_ratio=1.0549 差 0.025 未过阈 → BLUR_UNLIKELY 提前返回, residual_anisotropy/PCA/glass_score 均未计算。按 SKILL, sigma=0.62<2 即 NO_NOISE, 应走 gm_ratio 阈值 0.62 分支: gm=0.495<0.62 → 模糊确认。该 verdict 不构成反对模糊的证据",
+      "step2 GAUSSIAN_YCrCb 为 blur 残差假阳性: spatial_corr=0.601, cross_ch_corr=0.892 完全可由运动模糊残差 (边缘跨通道对齐+空间相关) 解释; 跨 5 对 sigma=0.37-1.11 全部<2; 剥离 motion:1 后残差 std=0.8 (量化噪声级) → NO_NOISE",
+      "gamma_suspect 仅来自 pair0 (residual_intensity_corr=0.575): pair1-4 依次为 0.024/-0.100/0.011/-0.122, 无一致性; pair0 为狮子图大面积纯黑背景 (clipped_fraction=0.435) 的 content 假象 → 排除 gamma/global",
+      "global 排除: variance_ratio=0.888-0.975 与 motion:1 仿真 0.971 一致 (blur 自身方差衰减), mean_shift=-0.5 恒定, spread 0.950-0.995 → 无 contrast/brightness/saturation",
+      "compression 排除: block_boundary=0.994-1.016 (<1.05), unique_G=244-254 (ratio 0.95-0.99) → 无 JPEG/quantization",
+      "severity 仲裁重做: R0 判 sev=1 依据单次仿真指纹, motion:2 的 pair0 36.81dB 为单次角度抽样; R1 认识到角度随机是 PSNR 方差的唯一主变量, 需多抽样均值仲裁"
+    ],
+    "rationale": "R1 信号重释确认: (1) 唯一的 UNCERTAIN 来源是 blur_motion 随机角度导致的 PSNR 波动, 而非退化家族/severity 误判; (2) 同批新抽样仲裁: motion:1 fresh 5 对 27.91/41.58/30.81/39.60/27.60 (均值 33.50, CI 9-10/10), motion:2 fresh 5 对 27.47/25.63/20.76/28.47/29.27 (均值 26.32, CI 6-9/10), 合并 R0 抽样后 motion:1 10 次均值 31.40 vs motion:2 6 次均值 28.07, motion:1 领先 3.33dB → severity=1 维持; (3) pair1 新抽样 41.58dB>40, σ<2 下 PSNR>40 为确定性确认, 支持 blur_motion:1 为正确管线; (4) gaussian:1 封闭测试 31.64dB/CI 6/10, 仍无方向性且低 2 个 CI 档, 家族不变。无任何候选相对 motion:1 达 +2dB → NO_CHANGE。"
+  }
+}

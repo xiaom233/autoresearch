@@ -1,0 +1,583 @@
+{
+  "challenge_id": "blind_0021_rep3",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "COMPRESSION_DETECTED: block_boundary=5.320 (>>1.1, 0%FP) → JPEG 确定; dct_zero_ratio=0.954, unique_G=229",
+      "blur": "MOTION_BLUR low-confidence: gm_ratio=0.175 (严重模糊), spectral_slope_ratio=1.254, FFT_anisotropy=2.286 (>2.2 勉强触发 motion), PCA=1.157 失败(kernel 被污染); glass_score=1.38 偏高 → motion/gaussian/glass 均需测试",
+      "noise": "noise_prior_sigma=0.74 (<2 → 预期无噪声); spatial_corr=0.609 疑为 blur+JPEG 残差结构; residual_intensity_corr=-0.378 (gamma_suspect)",
+      "global": "NO_GLOBAL: brightness_mean_shift=24.9 被判为 JPEG 伪信号 (brightness_from_jpeg=true); variance_ratio=0.848 未达 contrast 阈值"
+    },
+    "mode": "PSNR (sigma=0.74 < 2)",
+    "suspected": [
+      "compression_jpeg",
+      "blur (motion/gaussian/glass)",
+      "可能无噪声"
+    ],
+    "ruled_out": []
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "noise_6step_check": {
+    "noise_prior_sigma": 0.74,
+    "impulse_zero_ratio": 0.0116,
+    "spatial_corr": 0.6093,
+    "cross_channel_corr": 0.849,
+    "residual_intensity_corr": -0.3776,
+    "diagnosis": "NO_NOISE: sigma=0.74<2 直接判无噪声 (SKILL: sigma<2 → NO_NOISE); spatial_corr=0.609 为 blur+JPEG 残差结构污染; 最终管线无噪声步在 5 对图像上 PSNR=inf 像素级完全匹配, 反证无噪声存在, 6 步噪声检查不适用"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:4",
+        "thinking": "block_boundary=5.320 (0%FP) 确定 JPEG; est sev=4, 先测 4"
+      },
+      "test_result": {
+        "psnr_rgb": 18.86,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:5",
+        "thinking": "sev4 block_boundary_ratio 差 -11.6% (sim 偏弱) → 试 sev5"
+      },
+      "test_result": {
+        "psnr_rgb": 18.15,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5,compression_jpeg:4",
+        "thinking": "gm_ratio=0.175 严重模糊, est sev=5; gaussian 为默认对照, JPEG sev4 固定"
+      },
+      "test_result": {
+        "psnr_rgb": 19.96,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,compression_jpeg:4",
+        "thinking": "target 多 0.556% 255-饱和像素 + mean_shift=24.9≈0.1*255 → brightness_brighten_shfit_RGB sev1; 保留 gaussian:5+jpeg:4"
+      },
+      "test_result": {
+        "psnr_rgb": 31.67,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "target 高光裁切多于 sim: 亮度可能在 blur 之后(priority=2 ISP 亮度) → 顺序 blur→brightness→JPEG"
+      },
+      "test_result": {
+        "psnr_rgb": 32.12,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_motion:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "FFT_anisotropy=2.29 弱触发 motion → 与 gaussian 对照 (当前 gaussian 5 = 32.12dB)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.22,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5,brightness_brighten_gamma_RGB:1,compression_jpeg:4",
+        "thinking": "residual_intensity_corr=-0.378 → gamma 可疑; 对比 shift vs gamma 变体"
+      },
+      "test_result": {
+        "psnr_rgb": 25.16,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5,brightness_brighten_gamma_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:5,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "thinking": "target 剩余 0.197% 额外 255 裁切: 若 brightness 在 JPEG 后, JPEG 过冲经提亮会多裁切 → 测 blur→jpeg→brightness"
+      },
+      "test_result": {
+        "psnr_rgb": 32.11,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:5,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "thinking": "severity 扫描: gaussian est=5 (gm_ratio 来源), 测 4 确认"
+      },
+      "test_result": {
+        "psnr_rgb": 34.59,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "thinking": "gaussian:4=34.59dB 优于 5, 继续向下扫 3"
+      },
+      "test_result": {
+        "psnr_rgb": 52.36,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "gaussian:3 得 52.36dB; 裁切差提示 brightness 可能在 JPEG 前 → 测 blur→brightness→jpeg 顺序"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "support pair1 复核: pair0 已像素级完全匹配 (PSNR=inf)"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "support pair2 复核"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "support pair3 复核"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "support pair4 复核"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 信号重释复验: R0 声称像素级精确匹配(PSNR=inf); block_boundary=5.320(JPEG 0%FP)+gm_ratio=0.175(blur 存在)+brightness_mean_shift=24.9≈0.1*255(亮度); 复验该管线在 support pair0 上是否可完全复现"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 5对support复验 pair1: 复验 R0 管线跨图一致性 (pair0 已 PSNR=inf)"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 5对support复验 pair2"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 5对support复验 pair3"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "thinking": "R1 5对support复验 pair4"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:3,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+      "psnr_rgb": 52.36,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:4,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+      "psnr_rgb": 34.59,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_gaussian:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": 32.12,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_gaussian:5,compression_jpeg:4,brightness_brighten_shfit_RGB:1",
+      "psnr_rgb": 32.11,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_RGB:1,blur_gaussian:5,compression_jpeg:4",
+      "psnr_rgb": 31.67,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_motion:5,brightness_brighten_shfit_RGB:1,compression_jpeg:4",
+      "psnr_rgb": 25.22,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_gaussian:5,brightness_brighten_gamma_RGB:1,compression_jpeg:4",
+      "psnr_rgb": 25.16,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_gaussian:5,compression_jpeg:4",
+      "psnr_rgb": 19.96,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "compression_jpeg:4",
+      "psnr_rgb": 18.86,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "compression_jpeg:5",
+      "psnr_rgb": 18.15,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    }
+  ],
+  "reflection_R1": {
+    "trigger": "LIKELY 但 R0 support PSNR 20.43 < 35 dB",
+    "round": "R1",
+    "signal_reinterpretation": [
+      {
+        "signal": "block_boundary=5.3202 (0%FP), unique_G=229, dct_zero_ratio=0.954",
+        "interpretation": "JPEG 确定; compression_jpeg:4 被 5/5 support 像素级复现 (PSNR=inf) 确认, 无需在 4/5 间摇摆"
+      },
+      {
+        "signal": "noise_prior_sigma=0.74 (<2); spatial_corr=0.6093; cross_channel_corr=0.849; residual_intensity_corr=-0.3711",
+        "interpretation": "NO_NOISE: spatial_corr/cross_ch_corr 是 blur+JPEG+brightness 造成的结构性残差, 非噪声; 无噪声步仍像素级精确复现, 反证无噪声; 不触发 peeled_noise_check"
+      },
+      {
+        "signal": "gm_ratio=0.1751 (严重模糊) + spectral_slope_ratio=1.2542 + residual_anisotropy=2.2865 (临界 >2.2) + glass_score=1.3805",
+        "interpretation": "anisotropy 仅略高于 2.2 阈值属边界信号, motion 低置信; 被 PSNR 否定 (motion:5=25.22dB, gaussian:3=inf); glass_score 偏高被确定性像素级复现否定 (glass 为随机核, 不可能逐像素复现); blur_gaussian:3 确认"
+      },
+      {
+        "signal": "brightness_mean_shift=24.9 ≈ 0.1*255; clipped_fraction=0.0056; false_positive_checks.brightness_from_jpeg=true",
+        "interpretation": "full_analysis 的 brightness_from_jpeg=true 为误判: 无 brightness 步时 PSNR 仅 19.96dB, 加入 brightness_brighten_shfit_RGB:1 后 PSNR=inf; brightness 位于 blur 之后 JPEG 之前 (R0 已测: JPEG 后仅 52.36dB, brightness 在 blur 前 31.67dB)"
+      },
+      {
+        "signal": "variance_ratio=0.8484 + contrast_spread_ratio=0.8859 (未达 contrast 阈值)",
+        "interpretation": "方差降低由 blur+JPEG 解释, 无需 contrast 步; 精确复现证实"
+      }
+    ],
+    "candidates_tested": [],
+    "candidates_note": "0 个新候选: 现有管线已在 5/5 support 像素级复现 (PSNR=inf), 按判据 (>40dB 或相对上一轮 +2dB) 任何新候选都不可能超越 inf, 修改任一步都会破坏精确匹配; 信号重释未发现被忽略的边界信号需新候选",
+    "support_validation": {
+      "pair0": "PSNR=inf, CI 10/10 (all metrics diff=0.000)",
+      "pair1": "PSNR=inf, CI 10/10",
+      "pair2": "PSNR=inf, CI 10/10",
+      "pair3": "PSNR=inf, CI 10/10",
+      "pair4": "PSNR=inf, CI 10/10"
+    },
+    "test_candidate_calls": 5,
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [["blur_gaussian", 3], ["brightness_brighten_shfit_RGB", 1], ["compression_jpeg", 4]],
+      "conclusion": "R0 盲识别为像素级精确 (identifiability 已验证): 5/5 support 对 degraded 逐像素完全复现。support PSNR 20.43 < 35dB 归因于模型对 blur_gaussian:3+JPEG:4 重度复合退化的复原难度/训练, 而非退化识别错误 → NO_CHANGE"
+    }
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_gaussian",
+        "severity": 3,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "brightness_brighten_shfit_RGB",
+        "severity": 1,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "compression_jpeg",
+        "severity": 4,
+        "verdict": "LIKELY"
+      }
+    ],
+    "order": "blur_gaussian:3 → brightness_brighten_shfit_RGB:1 → compression_jpeg:4",
+    "overall_verdict": "LIKELY",
+    "rationale": "pair0 上该管线 PSNR=inf (像素级完全匹配), CI 10/10; support pairs 1-4 全部 PSNR=inf、CI 10/10。模糊严重度实际为 3 (非 gm_ratio 提示的 5); 亮度为 +0.1 RGB shift (mean_shift=24.9≈0.1*255), 位置在 blur 之后 JPEG 之前 (顺序颠倒时 52.36dB, 若 brightness 置于 JPEG 后仅 32.11dB); JPEG sev4 (sev5 更差)。无噪声 (sigma=0.74, 且无噪声步即像素级精确)。motion/gamma 变体均被 PSNR 排除。",
+    "support_verification": {
+      "pair0": "PSNR=inf, CI 10/10",
+      "pair1": "PSNR=inf, CI 10/10",
+      "pair2": "PSNR=inf, CI 10/10",
+      "pair3": "PSNR=inf, CI 10/10",
+      "pair4": "PSNR=inf, CI 10/10"
+    }
+  }
+}

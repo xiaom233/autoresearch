@@ -1,0 +1,32 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "blur_lens:4 LIKELY: gm_ratio=0.1942 强模糊, residual_anisotropy=1.678 < 1.7 -> 不满足 OCAB 触发条件 (Tier A 需 >1.7), 且子类型为 lens 非 motion; blur 子类型 medium 置信 -> Tier B, Swin 基线",
+    "compression_jpeg:4 LIKELY: block_boundary=6.1373 (Tier S, 0% FP) + dct_zero_ratio=0.9524 -> JPEG 确认, 无额外专项组件触发",
+    "saturate_weaken_HSV:5 LIKELY: saturation_chroma_ratio=0.0 严格灰度; saturation/HSV 属 Tier C -> 不加组件 (ColorPre 在 saturation 上有害 -0.34 dB)",
+    "variance_ratio=1.0342 ~= 1.0, contrast_from_variance=false, contrast_spread_ratio=0.9967 -> 无 contrast 步 -> FiLM-GCM (需 variance_ratio!=1.0 + 结构化) 与 ColorPre (仅 contrast Tier A) 均不触发",
+    "noise_prior_sigma=0.74 < 2 + 主候选及 4 对 support PSNR=inf (像素位级一致) -> 无 noise 步, 不引入噪声相关组件",
+    "亮度 mean_shift=+17.4 已由 saturate_weaken_HSV:5 (V=max 灰度化) 解释, brightness_from_jpeg=true, 不设独立 brightness 组件 (ColorMLP 不触发)"
+  ],
+  "rationale": "三步退化 (blur_lens:4 -> compression_jpeg:4 -> saturate_weaken_HSV:5) 全部 LIKELY, 盲识别 PSNR=inf/CI 10/10 高置信, 但仅 JPEG 有 Tier S 信号, blur 非 motion (anisotropy<1.7) 且无 Tier A variance_ratio, 故按信号门控采用纯 Swin + SimpleGate + Direct: SimpleGate 为默认常开安全项 (-32K, exp39 8/9 无害); 管线含 saturation 全局退化且组件无 Tier A 触发, 纯 Swin 最稳 (exp37/38 教训); 训练策略 Direct 而非 RandomCurric, 因含全局 saturation 退化时 Direct 最安全 (finetune_strategy.md §二/§六 Step1), 且 True Ft 在 2-epoch 预算下与 Direct 无差异."
+}

@@ -1,0 +1,893 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "MILD_COMPRESSION_POSSIBLE 但 block_boundary=1.0014 (≈1.0), unique_G=256 → 控制实验 compression_jpeg:1 仅 29.35dB 且 block_boundary 差 141% → 确认无压缩",
+      "blur": "verdict=BLUR_UNLIKELY→GAUSSIAN (confidence low)。gm_ratio=0.532 (远低于0.85, 强梯度衰减), spectral_slope_ratio=1.069 (略低于1.08), FFT anisotropy=0.00 → 非 motion; PCA 核提取失败 (pca=0.0 默认, glass_score 未生成)。PSNR 子类型全覆盖后 glass:2 最优",
+      "noise": "GAUSSIAN_YCrCb sigma=1.11 (low), spatial_corr=0.7126, cross_ch_corr=0.7309 → 后续确认为 NO_NOISE",
+      "global": "NO_GLOBAL: variance_ratio=0.954, mean_shift=-0.5, contrast_spread_ratio=0.974, saturation_chroma_ratio=0.963, clipped_fraction=0.0027"
+    },
+    "mode": "PSNR (noise_prior sigma=1.11 < 2 → NO_NOISE)"
+  },
+  "noise_6step_check": {
+    "extreme_pct": 65.78,
+    "vm_slope": 6.5351,
+    "var_slope": 0.141,
+    "spatial_corr": 0.9504,
+    "rgb_ratio": 1.1406,
+    "cross_ch_corr": 0.8503,
+    "residual_std": 3.8,
+    "noise_prior_sigma": 1.98,
+    "diagnosis": "NO_NOISE — peeled on blur_glass:2。extreme_pct=65.78%>50% 且 noise_prior sigma<5 属 SKILL 已知假阳性（blur/JPEG 失配伪影）；residual spatial_corr=0.95 表明残差为结构化模糊失配（glass 随机 shuffle 不可复现），非随机噪声；库内最小噪声 sev1 即 sigma≈12.75 (RGB/YCrCb luma)，远大于观测 1.1-2.0"
+  },
+  "qwen_gate": {
+    "available": false,
+    "triggered": false,
+    "note": "Qwen/API 不可用；且 sigma=1.11<2 未触 Step 0.5 门控"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3",
+        "thinking": "run_full_analysis: gm_ratio=0.532 (远超0.85模糊存疑阈值), spectral_slope_ratio=1.069 (略低于1.08), FFT anisotropy=0 -> 非motion, glass_score低 -> gaussian。无压缩(bb=1.0014, unique_G=256), 无噪声(sigma=1.1), 无全局(variance_ratio=0.954)。测试 gaussian sev=3."
+      },
+      "test_result": {
+        "psnr_rgb": 32.89,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4",
+        "thinking": "sev3 PSNR=32.89 (30-40区间), 强制severity扫描: 上探sev4."
+      },
+      "test_result": {
+        "psnr_rgb": 30.55,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "sev4 PSNR降至30.55 → 反向扫描sev2."
+      },
+      "test_result": {
+        "psnr_rgb": 34.83,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1",
+        "thinking": "sev2 PSNR=34.83 (趋势: sev2>3>4) → 继续下探sev1确认峰位."
+      },
+      "test_result": {
+        "psnr_rgb": 32.91,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "blur_lens:2",
+        "thinking": "gaussian峰值sev2 PSNR=34.83<40 → 子类型可能为lens (MTF不可区分). 测试 lens sev2."
+      },
+      "test_result": {
+        "psnr_rgb": 34.61,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1",
+        "thinking": "gaussian/lens sev2 PSNR均~34.6-34.8<40, bb=1.0014但dct_zero_ratio=0.6244提示弱压缩可能 → 控制测试 JPEG sev1 单独贡献."
+      },
+      "test_result": {
+        "psnr_rgb": 29.35,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "",
+        "thinking": "控制基线: 空管线 → PSNR(clean,degraded) 衡量模糊候选的真实贡献."
+      },
+      "test_result": {
+        "psnr_rgb": 29.71,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "blur_motion:2",
+        "thinking": "Round1 全覆盖: 尽管FFT anisotropy=0, 仍测 motion 子类型排除 (gaussian已达34.83)."
+      },
+      "test_result": {
+        "psnr_rgb": 28.27,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "Round1 全覆盖: glass_score 未达阈值, 仍测 glass sev2 排除跨族."
+      },
+      "test_result": {
+        "psnr_rgb": 36.61,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "blur_glass:3",
+        "thinking": "glass:2 PSNR=36.61 (最佳) → severity扫描上探sev3."
+      },
+      "test_result": {
+        "psnr_rgb": 33.07,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "blur_glass:1",
+        "thinking": "glass:3=33.07 → 反向扫描 sev1 确认峰位."
+      },
+      "test_result": {
+        "psnr_rgb": 35.8,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "复测 glass:2 检查随机性稳定性 (pixel shuffle 随机)."
+      },
+      "test_result": {
+        "psnr_rgb": 36.57,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "blur_lens:1",
+        "thinking": "glass:2稳定36.6 (等效gaussian sigma~1.27). lens disk r=2 可能与等效核形状更接近 → 扫描 lens sev1."
+      },
+      "test_result": {
+        "psnr_rgb": 33.19,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "support pair1 复核主候选 blur_glass:2."
+      },
+      "test_result": {
+        "psnr_rgb": 32.39,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "support pair1 对照: blur_gaussian:2 vs glass:2(32.39) 同图排名."
+      },
+      "test_result": {
+        "psnr_rgb": 31.37,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "support pair2 复核 blur_glass:2."
+      },
+      "test_result": {
+        "psnr_rgb": 32.05,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "support pair2 对照 gaussian:2."
+      },
+      "test_result": {
+        "psnr_rgb": 30.8,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "support pair3 复核 blur_glass:2."
+      },
+      "test_result": {
+        "psnr_rgb": 35.24,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "support pair3 对照 gaussian:2."
+      },
+      "test_result": {
+        "psnr_rgb": 33.53,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "support pair4 复核 blur_glass:2."
+      },
+      "test_result": {
+        "psnr_rgb": 32.35,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2",
+        "thinking": "support pair4 对照 gaussian:2."
+      },
+      "test_result": {
+        "psnr_rgb": 31.17,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "blur_lens:3",
+        "thinking": "R1-C1: 信号重释 — R0 未测 lens sev3+；lens 家族 PSNR 随 sev 上升 (lens1=33.19 < lens2=34.61)，若目标确为确定性 lens 模糊则同函数同 severity 应精确复现 (>40dB)；gm_ratio=0.532 强梯度衰减与更强 lens 核一致；spectral_slope_ratio=1.069 边界值。验证 lens:3 是否精确命中。"
+      },
+      "test_result": {
+        "psnr_rgb": 34.6,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "R1-V0: 复核 R0 主候选 (pair0 重新抽样, glass 随机 shuffle 每次不同)。信号依据: gm_ratio=0.532 强梯度衰减 + spectral_slope_ratio=1.069 边界 + 干净压缩/噪声/全局信号; 且 lens:3=34.60 未超玻璃 36.6, lens 家族 34.6 封顶 → glass 仍最优。"
+      },
+      "test_result": {
+        "psnr_rgb": 36.56,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "R1-V1: 5 对 support 验证 pair1 — glass:2 主候选复核 (R0 pair1=32.39)。"
+      },
+      "test_result": {
+        "psnr_rgb": 32.4,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "R1-V2: 5 对 support 验证 pair2 — glass:2 主候选复核 (R0 pair2=32.05)。"
+      },
+      "test_result": {
+        "psnr_rgb": 32.01,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "R1-V3: 5 对 support 验证 pair3 — glass:2 主候选复核 (R0 pair3=35.24)。"
+      },
+      "test_result": {
+        "psnr_rgb": 35.21,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "blur_glass:2",
+        "thinking": "R1-V4: 5 对 support 验证 pair4 — glass:2 主候选复核 (R0 pair4=32.35)。"
+      },
+      "test_result": {
+        "psnr_rgb": 32.32,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "",
+        "thinking": "R1-C2: 控制基线 pair1 — 空管线 PSNR 衡量 glass:2 在 pair1 的真实贡献 (R0 仅测 pair0 空基线 29.71)。"
+      },
+      "test_result": {
+        "psnr_rgb": 23.49,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "",
+        "thinking": "R1-C2: 控制基线 pair2 — 空管线 PSNR。"
+      },
+      "test_result": {
+        "psnr_rgb": 24.07,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "",
+        "thinking": "R1-C2: 控制基线 pair3 — 空管线 PSNR。"
+      },
+      "test_result": {
+        "psnr_rgb": 28.22,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "",
+        "thinking": "R1-C2: 控制基线 pair4 — 空管线 PSNR。"
+      },
+      "test_result": {
+        "psnr_rgb": 24.4,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 36.61,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 36.57,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 36.56,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "blur_glass:1",
+      "psnr_rgb": 35.8,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 35.24,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 35.21,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 34.83,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "blur_lens:2",
+      "psnr_rgb": 34.61,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_lens:3",
+      "psnr_rgb": 34.6,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 33.53,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "blur_lens:1",
+      "psnr_rgb": 33.19,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "blur_glass:3",
+      "psnr_rgb": 33.07,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "blur_gaussian:1",
+      "psnr_rgb": 32.91,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "blur_gaussian:3",
+      "psnr_rgb": 32.89,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.4,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.39,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.35,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.32,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.05,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "blur_glass:2",
+      "psnr_rgb": 32.01,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 31.37,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 31.17,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "blur_gaussian:2",
+      "psnr_rgb": 30.8,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "blur_gaussian:4",
+      "psnr_rgb": 30.55,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "",
+      "psnr_rgb": 29.71,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "compression_jpeg:1",
+      "psnr_rgb": 29.35,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "blur_motion:2",
+      "psnr_rgb": 28.27,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "",
+      "psnr_rgb": 28.22,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 30
+    },
+    {
+      "pipeline": "",
+      "psnr_rgb": 24.4,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "",
+      "psnr_rgb": 24.07,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "",
+      "psnr_rgb": 23.49,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_glass",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "单步模糊。gm_ratio=0.532 强梯度衰减 + spectral_slope_ratio=1.069 边界信号；压缩 (block_boundary=1.0014/JPEG 实测 29.35dB)、噪声 (sigma=1.11；库内最小噪声 sev1≈12.75)、全局 (variance_ratio=0.954, mean_shift=-0.5) 均排除。模糊子类型 PSNR 全覆盖: glass:2 在 pair0=36.61dB (复测 36.57, 稳定) + CI 10/10, 优于 gaussian:2=34.83、lens:2=34.61、glass:1=35.80、glass:3=33.07、lens:1=33.19、motion:2=28.27 (空管线基线 29.71)。5 对 support: glass:2 全胜 gaussian:2 (+1.0~1.8dB, CI 10/10 vs 8-9/10)。PSNR 32-37 未达 40 归因于 glass 随机 shuffle 不可复现 (SKILL: 非确定性 blur PSNR≤40)，故保留确定性 PSNR 30-40 → UNCERTAIN。",
+    "support_verification_summary": "glass:2 5/5 对胜出: pair0 36.61(重复36.57)/34.83, pair1 32.39/31.37, pair2 32.05/30.80, pair3 35.24/33.53, pair4 32.35/31.17 (glass vs gaussian, dB)",
+    "alternatives": [
+      {
+        "pipeline": "blur_glass:1",
+        "psnr": 35.8,
+        "family": "glass"
+      },
+      {
+        "pipeline": "blur_gaussian:2",
+        "psnr": 34.83,
+        "family": "gaussian"
+      },
+      {
+        "pipeline": "blur_lens:2",
+        "psnr": 34.61,
+        "family": "lens"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 28.62 dB) — 按协议 UNCERTAIN 必须反思",
+    "verification_mode": "PSNR (noise_prior sigma=1.11 < 2 → NO_NOISE)",
+    "signal_reinterpretation": [
+      {
+        "signal": "variance_ratio=0.9539 + contrast_spread_ratio=0.9737",
+        "interpretation": "全局签名几乎不变；库内最弱 contrast 为 weaken_scale sev1=0.75 → 方差比 0.5625，远强于观测；contrast_weaken_stretch sev1 (c=1.0) 非线性压缩更强 → 无 contrast 步骤",
+        "action": "排除全局 contrast"
+      },
+      {
+        "signal": "mean_shift=-0.5 + clipped_fraction=0.0027",
+        "interpretation": "brightness shift sev1 均值移 25.5 灰阶、gamma sev1 (0.8/1.4) 对非均匀图均值移 >10 灰阶 → mean_shift≈0 否决 brightness/gamma；residual_intensity_corr=0.168 的 gamma_suspect 线索被 mean_shift 驳回",
+        "action": "排除 brightness/gamma"
+      },
+      {
+        "signal": "saturation_chroma_ratio=0.9634",
+        "interpretation": "saturate_weaken sev1 即 0.7 色度比，远强于观测 → 排除 saturation",
+        "action": "排除 saturation"
+      },
+      {
+        "signal": "noise_prior_sigma=1.11; peeled §B extreme_pct=65.78%, vm_slope=6.5351, var_slope=0.141, spatial_corr=0.9504",
+        "interpretation": "库内最低噪声 sev1: gaussian/YCrCb σ_l=0.05≈12.75 灰阶、speckle c=0.14、poisson c=80、impulse 1% —— 单步 PSNR≤26-27 dB；pair0 空基线=29.71 dB → 任意 severity 噪声在数学上不可能。§B 异常属 SKILL reflection_triggers 记录的 glass 随机 shuffle 失配假阳性 (extreme_pct>50% 且 sigma<5)",
+        "action": "确认 NO_NOISE（比 R0 的 wavelet 论据更强：用空基线 PSNR 上界直接排除）"
+      },
+      {
+        "signal": "block_boundary=1.0014 + unique_G_ratio=1.000 + dct_zero_ratio=0.6244",
+        "interpretation": "block_boundary 0%FP 规则 (>1.1) 未触发；quantization sev1 即 ≤20-24 级/通道 → unique_G≤24，观测为 256；dct_zero_ratio 提示被 R0 JPEG:1 对照实测量级否决 (29.35 < 空基线 29.71)",
+        "action": "排除 JPEG/quantization"
+      },
+      {
+        "signal": "gm_ratio=0.5322 (usable=True) + spectral_slope_ratio=1.0693 + FFT anisotropy=0.00",
+        "interpretation": "强非方向性梯度衰减；motion:2=28.27 < 空基线 29.71 且 anisotropy=0 → 排除 motion；确定性库内模糊 (gaussian/lens) 若精确命中应 >40 dB，实测 gaussian 峰 34.83、lens 峰 34.6 → 目标只能为随机性子类型 glass (双 σ0.9 高斯 + 随机 ±2 shuffle，PSNR 上限 ~36.6)",
+        "action": "锁定 glass"
+      },
+      {
+        "signal": "R1 新测 lens:3=34.60 dB (CI 9/10)",
+        "interpretation": "覆盖 R0 未测的 lens sev3；与 lens:2=34.61 持平 → lens 家族在 34.6 封顶，无精确命中可能",
+        "action": "lens 家族彻底排除 (新候选 C1)"
+      },
+      {
+        "signal": "R1 no-op 基线: 29.71/23.49/24.07/28.22/24.40 (均值 25.98)",
+        "interpretation": "glass:2 在 5 对 support = 36.56/32.40/32.01/35.21/32.32，每对较 no-op 提升 +6.85~+8.91 dB (均值 +7.72) → glass:2 解释力逐对成立，非 pair0 特例",
+        "action": "5 对 support 控制实验验证"
+      },
+      {
+        "signal": "R0 训练 support PSNR=28.62 vs no-op 均值~25.98 (+2.6 dB) vs 仿真上限~33.7",
+        "interpretation": "模型确有恢复但远低于仿真上限 → 与 glass 随机 shuffle 不可逆、模型只能学到平均逆一致；识别方向未证伪",
+        "action": "不构成换管线理由"
+      }
+    ],
+    "candidates_tested_r1": [
+      {"candidate": "blur_lens:3", "pair0_psnr": 34.6, "ci": "9/10", "verdict": "低于 glass:2 2.0 dB，未达 CHANGE 门槛"},
+      {"candidate": "blur_glass:2 (5 对重抽样复核)", "pair_psnr": [36.56, 32.4, 32.01, 35.21, 32.32], "ci": "9-10/10", "verdict": "最高，与 R0 差异 <0.05 dB，随机抽样稳定"},
+      {"candidate": "empty no-op 控制基线 (pairs1-4 补齐)", "pair_psnr": [29.71, 23.49, 24.07, 28.22, 24.4], "verdict": "glass:2 相对每对 no-op Δ=+6.85~+8.91 dB"}
+    ],
+    "candidate_ranking": [
+      {"rank": 1, "pipeline": "blur_glass:2", "pair0_psnr": 36.56, "ci": "10/10", "round": "R1"},
+      {"rank": 2, "pipeline": "blur_glass:1", "pair0_psnr": 35.8, "ci": "8/10", "round": "R0"},
+      {"rank": 3, "pipeline": "blur_gaussian:2", "pair0_psnr": 34.83, "ci": "8/10", "round": "R0"},
+      {"rank": 4, "pipeline": "blur_lens:2", "pair0_psnr": 34.61, "ci": "8/10", "round": "R0"},
+      {"rank": 5, "pipeline": "blur_lens:3", "pair0_psnr": 34.6, "ci": "9/10", "round": "R1"},
+      {"rank": 6, "pipeline": "blur_glass:3", "pair0_psnr": 33.07, "ci": "8/10", "round": "R0"},
+      {"rank": 7, "pipeline": "empty", "pair0_psnr": 29.71, "ci": "3/10", "round": "R0"},
+      {"rank": 8, "pipeline": "compression_jpeg:1", "pair0_psnr": 29.35, "ci": "5/10", "round": "R0"},
+      {"rank": 9, "pipeline": "blur_motion:2", "pair0_psnr": 28.27, "ci": "10/10", "round": "R0"}
+    ],
+    "support_validation": {
+      "winner": "blur_glass:2",
+      "table": [
+        {"pair": 0, "noop": 29.71, "glass_2_r1": 36.56, "delta": 6.85},
+        {"pair": 1, "noop": 23.49, "glass_2_r1": 32.4, "delta": 8.91},
+        {"pair": 2, "noop": 24.07, "glass_2_r1": 32.01, "delta": 7.94},
+        {"pair": 3, "noop": 28.22, "glass_2_r1": 35.21, "delta": 6.99},
+        {"pair": 4, "noop": 24.4, "glass_2_r1": 32.32, "delta": 7.92}
+      ],
+      "avg_glass_2": 33.7,
+      "avg_noop": 25.98,
+      "avg_delta": 7.72,
+      "r1_vs_r0_max_abs_diff": 0.05,
+      "note": "glass 随机 shuffle 每次抽样不同；R1 复核与 R0 数值一致 (max |Δ|=0.05 dB) → 期望 PSNR 稳定"
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [{"function": "blur_glass", "severity": 2, "verdict": "UNCERTAIN"}],
+      "reason": "CHANGE 门槛 (>40 dB 或相对上一轮 +2 dB) 未达：新候选 lens:3=34.60 低于主候选 2.0 dB；主候选 glass:2 在 5 对 support 平均 33.70 (+7.72 vs no-op 均值 25.98) 且随机抽样稳定。所有其他库内确定性/全局/噪声/压缩候选被信号量级直接排除。R0 support PSNR 28.62 的缺口归因于 glass shuffle 不可逆的恢复损耗，而非识别错误。"
+    },
+    "budget": {"new_candidates": 1, "test_candidate_calls": 10}
+  }
+}

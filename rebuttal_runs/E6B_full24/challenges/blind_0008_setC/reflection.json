@@ -1,0 +1,343 @@
+{
+  "challenge_id": "blind_0008_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION (block_boundary=0.9948<1.05, unique_G=252 vs clean 256, dct_zero_ratio=0.207)",
+      "blur": "BLUR_UNLIKELY (gm_ratio=1.046, spectral_slope_ratio=1.017<1.08, FFT_anisotropy=0.00)",
+      "noise": "NO_NOISE (noise_prior sigma=0.0; impulse_zero_ratio=0.3826; spatial_corr=0.9809 on mixed residual; cross_ch_corr=0.5108)",
+      "global": "BRIGHTNESS_brighten (mean_shift=+14.9/255=0.0584, variance_ratio=1.033, clipped_fraction=0.0004) + SATURATION_weaken (chroma_ratio=0.2041, contrast_spread_ratio=0.9908)"
+    },
+    "mode": "PSNR (sigma=0.0)",
+    "suspected": [
+      "saturate_weaken scale~0.2 → HSV:4 或 YCrCb:3 (chroma_ratio=0.2041 恰为 0.2 线性缩放)",
+      "brightness: gamma 候选 (residual_intensity_corr=0.1823 gamma_suspect=true; mean_shift 0.0584 与 gamma_RGB:1 (0.8) 预期吻合; variance_ratio 1.033≈1)",
+      "brightness shift 候选: brighten_shfit_HSV:1 (V+0.1 → RGB mean shift ~0.06 合理)"
+    ],
+    "ruled_out": [
+      "compression (block_boundary 0.995, unique_G 98.4%)",
+      "blur (gm/slope 均正常)",
+      "noise (sigma=0.0)",
+      "contrast (variance_ratio=1.033, spread_ratio=0.9908)"
+    ]
+  },
+  "noise_6step_check": {
+    "applicable": false,
+    "note": "sigma=0.0 → NO_NOISE. 非剥离残差上的参考值: residual_intensity_corr=0.1823 (gamma_suspect), spatial_corr=0.9809 (结构污染), cross_ch_corr=0.5108, impulse_zero_ratio=0.3826",
+    "diagnosis": "NO_NOISE"
+  },
+  "qwen_gate": {
+    "available": false,
+    "triggered": false,
+    "reason": "sigma=0.0 <2 → NO_NOISE, 未触发边界门控"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:4",
+        "thinking": "信号: mean_shift=+14.9(0.0584), variance_ratio=1.033≈1, residual_intensity_corr=0.1823→gamma_suspect; chroma_ratio=0.2041→saturate scale~0.2(HSV sev4)"
+      },
+      "test_result": {
+        "psnr_rgb": 24.46,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4,brightness_brighten_gamma_RGB:1",
+        "thinking": "同 R1 但顺序互换: saturate 先于 gamma. 全局步骤 priority=2 随机 shuffle, 顺序需穷举"
+      },
+      "test_result": {
+        "psnr_rgb": 24.39,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4,brightness_brighten_gamma_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:4",
+        "thinking": "brightness 候选: V+0.1(HSV shift sev1) → RGB mean shift 约0.06 与观测0.0584吻合; chroma 仍 0.2"
+      },
+      "test_result": {
+        "psnr_rgb": 20.76,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_HSV:1,saturate_weaken_HSV:4",
+        "thinking": "brightness 候选: V gamma 0.7 (HSV gamma sev1), 亮度提升更强; 需 PSNR 排除"
+      },
+      "test_result": {
+        "psnr_rgb": 20.57,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_HSV:1,saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_YCrCb:3",
+        "thinking": "saturate 子类型扫描: YCrCb sev3 scale=0.2 与 HSV sev4 等效, chroma_ratio=0.204 两者皆可; 与最佳 brightness(gamma_RGB:1) 组合"
+      },
+      "test_result": {
+        "psnr_rgb": 25.5,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:3",
+        "thinking": "severity 扫描: saturate HSV sev3 scale=0.4 对照, 排除 sev 估计偏差"
+      },
+      "test_result": {
+        "psnr_rgb": 25.68,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "假设: 仅饱和单步. HSV 去饱和(scale0.2)将暗彩色通道拉向V, 自身即可产生+mean_shift; chroma_ratio=0.204 精确匹配 0.2"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_YCrCb:3",
+        "thinking": "饱和单步子类型对照: YCrCb sev3 scale=0.2 (不改亮度均值, 仅缩放 chroma)"
+      },
+      "test_result": {
+        "psnr_rgb": 22.49,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "pair1 复核: pair0 已 inf dB 完全匹配 saturate_weaken_HSV:4, 验证同场景退化一致性"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "pair2 复核: pair0 已 inf dB 完全匹配 saturate_weaken_HSV:4, 验证同场景退化一致性"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "pair3 复核: pair0 已 inf dB 完全匹配 saturate_weaken_HSV:4, 验证同场景退化一致性"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "saturate_weaken_HSV:4",
+        "thinking": "pair4 复核: pair0 已 inf dB 完全匹配 saturate_weaken_HSV:4, 验证同场景退化一致性"
+      },
+      "test_result": {
+        "psnr_rgb": Infinity,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_weaken_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4",
+      "psnr_rgb": Infinity,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:3",
+      "psnr_rgb": 25.68,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_YCrCb:3",
+      "psnr_rgb": 25.5,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_RGB:1,saturate_weaken_HSV:4",
+      "psnr_rgb": 24.46,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "saturate_weaken_HSV:4,brightness_brighten_gamma_RGB:1",
+      "psnr_rgb": 24.39,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_weaken_YCrCb:3",
+      "psnr_rgb": 22.49,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "brightness_brighten_shfit_HSV:1,saturate_weaken_HSV:4",
+      "psnr_rgb": 20.76,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "brightness_brighten_gamma_HSV:1,saturate_weaken_HSV:4",
+      "psnr_rgb": 20.57,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "saturate_weaken_HSV",
+        "severity": 4,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "LIKELY",
+    "rationale": "pair0 测试 saturate_weaken_HSV:4 得 PSNR=inf dB (像素级完全匹配); 4 对 support 复核同为 inf dB (5/5). chroma_ratio=0.2041=scale 0.2 → HSV sev4 精确. brightness mean_shift=+14.9 系 HSV 去饱和副作用 (S 缩放不改变 V=max, 暗彩色通道向 V 抬升使 RGB 均值上升), 并非独立 brightness 步骤. YCrCb:3=22.49dB, 组合假设 (gamma/shift + saturate) ≤25.68dB 均排除.",
+    "support_validation": {
+      "pair0": "inf dB",
+      "pair1": "inf dB",
+      "pair2": "inf dB",
+      "pair3": "inf dB",
+      "pair4": "inf dB"
+    }
+  }
+}

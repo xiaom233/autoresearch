@@ -1,0 +1,61 @@
+{
+  "challenge_id": "blind_0003_setC",
+  "round": "R1",
+  "decision": "CHANGE",
+  "r0_pipeline": [["blur_lens", 3]],
+  "pipeline": [
+    {"function": "blur_glass", "severity": 2, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_lens", "severity": 3}],
+      "psnr": 33.72,
+      "psnr_per_pair": [28.03, 32.0, 31.52, 35.92, 41.12],
+      "stats": {"ci_per_pair": ["9/10", "8/10", "9/10", "9/10", "9/10"], "signal_mode": "MATCH 5/5 (spectral_slope + wiener_kernel)"},
+      "function_family": "blur",
+      "note": "R0 管线；R1 在 5 对 support 上全部劣于 glass:2 (+0.90~+1.76 dB)，CI 8-9/10 vs glass:2 的 10/10；作为信号 MATCH 的保守备选保留"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 2}],
+      "psnr": 30.29,
+      "psnr_per_pair": [28.33, 32.24],
+      "stats": {"ci_pair0": "5/10", "ci_pair1": "6/10"},
+      "function_family": "blur",
+      "note": "确定性对照 (仅 pair0/1 有数据)：PSNR 略高于 lens:3 但 CI 一致显著更差"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 1,
+    "mode": "PSNR (sigma=1.11<2 → PSNR 可用; 含噪声假设已改用 --mode signal 在 5 对 support 上检验并否定)",
+    "ci_pass_rate": "10/10 (5/5 pairs)",
+    "support_validation": {
+      "blur_glass:2": {
+        "pair0": {"psnr": 29.6, "ci": "10/10"},
+        "pair1": {"psnr": 33.61, "ci": "10/10"},
+        "pair2": {"psnr": 33.13, "ci": "10/10"},
+        "pair3": {"psnr": 36.82, "ci": "10/10"},
+        "pair4": {"psnr": 42.88, "ci": "10/10", "decision": "ACCEPT (>40dB)"}
+      },
+      "blur_lens:3 (R0)": {
+        "pair0": {"psnr": 28.03, "ci": "9/10"},
+        "pair1": {"psnr": 32.0, "ci": "8/10"},
+        "pair2": {"psnr": 31.52, "ci": "9/10"},
+        "pair3": {"psnr": 35.92, "ci": "9/10"},
+        "pair4": {"psnr": 41.12, "ci": "9/10"}
+      },
+      "signal_mode_baseline": "blur_lens:3 verify_signals MATCH 5/5 (2✓/0✗)",
+      "signal_mode_noise": "noise_gaussian_YCrCb:1,blur_lens:3 verify_signals WEAK 5/5 (noise:sigma diff 67-494%, structured residual FWHM 4.0-246px)"
+    },
+    "signal_sources": [
+      "glass_score=0.3981>0.25 且 sigma=1.11<3 → Blur DT 主候选 glass；R0 只测 glass:3 未扫 severity，而 x_distortion glass:3=(sigma1.2,shift2,iter2) 双 shuffle 明显强于 glass:2=(0.9,2,1)",
+      "peeled extreme_pct=55.20% + noise_prior sigma=1.98<5 → SKILL 已知 FP 规则，忽略自动 IMPULSE 诊断",
+      "peeled spatial_corr=0.9769 + residual_std=10.1 → §B vm_slope/rgb_ratio 被残差结构污染，噪声类型推断不可靠 (noise→blur 类型分类 SKILL 标 ~54.7%≈随机)",
+      "noise_prior sigma 1.11(unpeeled)/1.98(peeled 下界)；x_distortion 最小噪声 sev1 σ_l=12.75 经 lens:3 盘核 r=4 (sqrt(Σk²)≈0.143) 衰减 ≈1.82，与 1.98 自洽 → R0 仅凭 PSNR 拒绝噪声违反噪声判据规则，R1 用 signal 模式重检",
+      "variance_ratio=0.8566/contrast_spread_ratio=0.9142 轻度 contrast 信号，但合法 contrast_weaken 最小 sev1=scale 0.75（方差×0.56）过强，R0 scale:1 组合 22.86dB/CI3 崩溃 → 不可复现，排除",
+      "block_boundary=0.9949 + unique_G=233>200；x_distortion jpeg 最小 sev1=quality25 过强，R0 jpeg:2 组合 26.25dB 且 bb 差 74% → JPEG 排除",
+      "saturation_chroma_ratio=0.9499 温和，saturate_weaken 最小 sev1=0.7 scale 过强；mean_shift=-0.5/255 可忽略 → saturation/brightness 排除"
+    ],
+    "rationale": "CHANGE: blur_lens:3 → blur_glass:2。判定依据: (1) pair4 PSNR=42.88dB > 40dB ACCEPT（满足 R1 判定 '>40 dB' 条件；R0 的 lens:3 41.12dB 亦以此标准 ACCEPT）；(2) 5/5 对 support 一致改善 +0.90~+1.76 dB（均值 33.72→35.21，+1.49 dB），CI 全部 10/10（R0 8-9/10）；(3) DT 主候选 glass_score=0.3981 方向一致，R0 glass:3 失败源于 severity 过高而非类型错误（强制 severity 扫描 est-1/sev2 显著更优）；(4) 机制自洽: glass 的像素 shuffle 产生空间变化位移，lens 均匀盘核无法复现，5 对一致提升符合该机制。噪声假设已按协议用 signal 模式 5 对检验: 基线 lens:3 全 MATCH，叠加 YCrCb:1 噪声后全 WEAK（sigma 差 67-494%），噪声假设被信号证据否定（非 PSNR）。整体 verdict 保持 UNCERTAIN: 均值 35.2 在 30-40 区间且 pair0=29.60<30，内容敏感性仍在，但识别置信度显著高于 R0。"
+  }
+}

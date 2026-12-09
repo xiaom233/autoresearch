@@ -1,0 +1,83 @@
+{
+  "challenge_id": "blind_0020_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [
+    ["brightness_brighten_gamma_RGB", 1],
+    ["blur_lens", 4],
+    ["saturate_weaken_HSV", 1],
+    ["contrast_weaken_scale", 2]
+  ],
+  "pipeline": [
+    {
+      "function": "brightness_brighten_gamma_RGB",
+      "severity": 1,
+      "verdict": "UNCERTAIN",
+      "evidence": "mean_shift target +16.5/255=+0.0647; sim 15.5 (=0.0608); gamma family: intensity-dependent brightening supported by residual_intensity_corr=-0.236 and pair1 chroma amplification; alternatives gamma_HSV (0.0180 off), shfit_HSV (0.0254 off)"
+    },
+    {
+      "function": "blur_lens",
+      "severity": 4,
+      "verdict": "UNCERTAIN",
+      "evidence": "blur:spectral_slope diff=0.078 (<0.08) and wiener kernel corr>0.85 on pair0; lens 3/5 far worse; target slightly steeper slope (-1.4504 vs -1.3754) and lower gm (0.0989 vs 0.1112); gaussian:4 is the alternative (MTF indistinguishable per SKILL)"
+    },
+    {
+      "function": "saturate_weaken_HSV",
+      "severity": 1,
+      "verdict": "UNCERTAIN",
+      "evidence": "run_full_analysis flagged SATURATION_weaken (chroma 0.354); but sim chroma 0.2753 overshoots - no-sat variant gives 0.3873 (closer to target); kept at minimum severity; no-sat pipeline listed as top alternative"
+    },
+    {
+      "function": "contrast_weaken_scale",
+      "severity": 2,
+      "verdict": "UNCERTAIN",
+      "evidence": "variance_ratio target 0.2482 vs sim 0.2608 (5%<8%); stretch variant fails (mean 0.0125, vr 9%); contrast-after-saturation order required for mean_shift match"
+    }
+  ],
+  "alternatives": [
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_HSV", "severity": 1},
+        {"function": "blur_gaussian", "severity": 4},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "function_family": "gamma_HSV brightness + gaussian blur + no-saturation",
+      "signal_note": "R1 best new candidate: 5-pair sim PSNR p0=25.70/p1=16.35/p2=27.34/p3=24.82/p4=20.76 (mean 22.99) vs R0 mean 22.89 -> delta +0.11 dB, below +2 dB CHANGE threshold; worse on pair1 (16.35 vs 17.15)",
+      "verdict": "UNCERTAIN"
+    },
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_RGB", "severity": 1},
+        {"function": "blur_gaussian", "severity": 4},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "function_family": "gaussian blur + no-saturation",
+      "signal_note": "pair0 sim PSNR 25.41 (+0.12 vs R0 25.29, within noise); gaussian<->lens MTF indistinguishable per SKILL; not verified on pairs1-4 due to budget",
+      "verdict": "UNCERTAIN"
+    },
+    {
+      "pipeline": [
+        {"function": "brightness_brighten_gamma_RGB", "severity": 1},
+        {"function": "blur_lens", "severity": 4},
+        {"function": "contrast_weaken_scale", "severity": 2}
+      ],
+      "function_family": "no-saturation",
+      "signal_note": "pair0 sim PSNR 24.99 (-0.30 vs R0); chroma endpoint 0.3873 closer to target 0.354 than with-sat 0.2753 but pixel fit worse",
+      "verdict": "UNCERTAIN"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "decision": "NO_CHANGE",
+    "mode": "PSNR (pure deterministic candidates per REFLECT_INSTRUCTIONS; noise_prior sigma=2.47 shown by R0 to be a deterministic-pipeline artifact; R1 peeled check residual std=12.9 spatial_corr=0.9988 fully structured, no independent noise)",
+    "support_psnr_r0_model": 15.89,
+    "support_sim_psnr": {
+      "r0_pipeline": {"pair0": 25.29, "pair1": 17.15, "pair2": 26.99, "pair3": 21.86, "pair4": 23.15, "mean": 22.89},
+      "best_new_candidate_C": {"pair0": 25.70, "pair1": 16.35, "pair2": 27.34, "pair3": 24.82, "pair4": 20.76, "mean": 22.99}
+    },
+    "rationale": "R1 re-ran full analysis on pair0 (signals identical to R0, residual_intensity_corr -0.2338 vs -0.2363) and reinterpreted every boundary/ignored signal. Five new deterministic candidates were tested (<=15 test_candidate calls): dropping saturation (A p0 24.99), gaussian4 no-sat (B p0 25.41), gamma_HSV+gaussian4 no-sat (C p0 25.70, best), shift_RGB (D p0 23.48), plus a gamma-only diagnostic (p0 14.94). The 5-pair verification of C (22.99 mean) vs R0 (22.89 mean) gives only +0.11 dB (pair0 +0.41 dB; pair3 +2.96; pair1 -0.80; pair4 -2.39) - neither >40 dB nor +2 dB, so per REFLECT protocol the R0 pipeline is retained (NO_CHANGE). Key reinterpretations: (1) target has 0.728% exact-zero pixels vs 0.146% in clean+gamma and ~0% in every blur candidate (constant target-sim diff +0.727pp on pair0, 0.00-0.17pp on other pairs) - creates a ~25 dB PSNR ceiling on pair0 that no allowed function (impulse/quantization/darken excluded by bb=1.0023, dctz 0.6989~sim 0.7001, §B FP rule) reproduces; treated as GT-generation artifact. (2) unique_G 108 vs blur-sim 140-153 (diff 37-45%) unexplained by any candidate; already shown in R0 that compression-free sim yields uG<200, so the uG<200 compression rule is invalid in this severe-blur regime. (3) pair1 mean_shift +0.199 far exceeds fixed-severity sims (+0.076); switching to gamma_HSV made pair1 worse (16.35 vs 17.15 dB), consistent with per-pair severity/content variation rather than a wrong brightness subtype. (4) Saturation removal improves chroma stats but is PSNR-neutral-to-worse; kept at min severity 1. (5) Motion suspicion (anisotropy 1.9168 on pair0) not actionable: pair1 anisotropy 1.6409, cepstral DT=gaussian, wiener kernel matched lens4/gaussian4 (>0.85), and blur_motion/blur_glass use np.random angles/shuffles (blur.py) so PSNR-mode verification is invalid for them.",
+    "test_candidate_calls": 14,
+    "new_candidates_tested": 5
+  }
+}

@@ -1,0 +1,902 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=1.0039 (<1.05), unique_G_target=114 (ratio 0.46), dct_zero_ratio=0.498. unique_G 低很可能由强全局退化+clipping 造成（32% clipped pixels 会大幅减少唯一值数），而非 JPEG",
+      "blur": "BLUR_UNLIKELY: gm_ratio=0.9215, spectral_slope_target=-1.2843 vs clean=-1.4022 (ratio 0.916), FFT_anisotropy=0.00, PCA=0.0",
+      "noise": "noise_prior_sigma=0.74 (<2 → NO_NOISE); residual_intensity_corr=0.9066 → gamma/intensity-dependent 变换可能（gamma_suspect=True）; spatial_corr=0.9743 为混合残差受全局变换污染",
+      "global": "BRIGHTNESS_darken (mean_shift=-36.6, clipped_fraction=0.3201 heavy clipping) + SATURATION_strengthen (saturation_chroma_ratio=1.4319); variance_ratio=1.4072, contrast_spread_ratio=0.7313; contrast_from_variance=False（contrast 由 saturation 解释）"
+    },
+    "visual_observation": "degraded 相对 clean：色彩极度增强（橙红化，边缘出现红色条带），整体变暗，暗部大比例截断为纯黑，天空出现强色噪纹理（饱和增强放大色度噪声），下半部水平云带被强化。与 darken shift + saturation strengthen 一致。",
+    "mode": "PSNR (sigma=0.74)",
+    "suspected": [
+      "brightness_darken_shfit_HSV (sev 3-5)",
+      "saturate_strengthen_HSV (sev 3-5)",
+      "contrast_strengthen_* (待排除)",
+      "brightness_darken_gamma_* (gamma 替代假设)"
+    ],
+    "ruled_out": [
+      "compression_jpeg (block_boundary=1.004)",
+      "noise (sigma=0.74)",
+      "blur (gm_ratio=0.92, slope ratio=0.916)"
+    ]
+  },
+  "qwen_gate": {
+    "available": false,
+    "triggered": false,
+    "reason": "sigma=0.74 < 2, Step 0.5 门控未触发"
+  },
+  "noise_6step_check": {
+    "source": "peeled_noise_check.py, 剥离 saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2 后的残差 (§B)",
+    "extreme_pct": 50.86,
+    "zero_ratio": 0.2489,
+    "vm_slope": 0.3129,
+    "var_slope": -3.9029,
+    "ivc": 0.6766,
+    "spatial_corr": 0.9897,
+    "rgb_ratio": 1.7976,
+    "ch_stds": {
+      "R": 17.0,
+      "G": 16.1,
+      "B": 9.5
+    },
+    "cross_ch_corr": 0.339,
+    "noise_prior_sigma_peeled": 1.98,
+    "diagnosis": "IMPULSE 判据 (extreme_pct=50.86%>0.3%) 属已知假阳性: extreme_pct>50% 且 sigma<5 (SKILL reflection_triggers 明确该 FP)。残差 std 15.3 且 spatial_corr=0.99 表明残差是全局不匹配结构而非噪声。raw residual noise_prior sigma=0.74 (<2) -> NO_NOISE。目标可见颗粒来自强饱和放大 8bit 色度量化噪声 (灰域 MAD 对纯色度噪声不敏感; 目标 PNG 2.99MB > clean 2.75MB), 不建模为独立 noise 步骤。"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3,saturate_strengthen_HSV:5",
+        "thinking": "R1: 信号报告 global=BRIGHTNESS_darken_sev3(clipped 32%, mean_shift -36.6)+SATURATION_strengthen_sev5(chroma_ratio 1.43); 视觉上暗部截断+极强橙红化"
+      },
+      "test_result": {
+        "psnr_rgb": 15.25,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:3,saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "thinking": "R2: 隔离 darken 贡献。上轮 darken3+sat5 使 pct_zero=46.9% vs target 32.0% (过度截断), unique_G 48 vs 114; 先看 darken3 单独 PSNR 与 CI"
+      },
+      "test_result": {
+        "psnr_rgb": 14.52,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:3",
+        "thinking": "R3: 校准发现 darken3 单独 chroma_ratio=0.77 vs target 1.43 (饱和增强必须), 且 darken3 mean_shift -51.7 过暗于 target -36.6 → 饱和先抬高 R/压低 B 再 darken; 用最温和 YCrCb 2x + darken3"
+      },
+      "test_result": {
+        "psnr_rgb": 18.51,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:2",
+        "thinking": "R4: 通道不对称证据: target unique=[R245,G191,B114] 表明 RGB 空间逐通道低位截断（R 值域高几乎无损, B 低位被大量压 0）; 改用 RGB shift -0.15(≈-38, 匹配 mean_shift -36.6) + YCrCb 3x 饱和压 B"
+      },
+      "test_result": {
+        "psnr_rgb": 20.09,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R5: pair1 显示极端饱和(彩色斑块)但 target 无白裁剪 → 饱和必须先于 darken; HSV S=3x 保持 V=唯一R值来源(解释 target unique_R=245); 随后 RGB -0.15 减性偏移压掉白色(无255)且制造 B 截断"
+      },
+      "test_result": {
+        "psnr_rgb": 18.59,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:4,brightness_darken_shfit_RGB:2",
+        "thinking": "R6: pair1 揭示 target chroma_ratio=2.62 + unique 全通道近满(238-243) → 极端 YCrCb 饱和(B 双向冲满0-255) 且先饱和后-darken(消除白裁剪); 颗粒感来自 8bit chroma 量化被 8x 放大; 先测 8x"
+      },
+      "test_result": {
+        "psnr_rgb": 16.71,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:4,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R7: 组合最优收敛: YCrCb 2x 先(产生chroma~1.4-1.6/var~1.5) 再 RGB -0.15 (mean≈-36, 消白裁剪, 压暗部→zeros~30%); 满足 unique_R 高位保留与 B 压减"
+      },
+      "test_result": {
+        "psnr_rgb": 23.86,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:1",
+        "thinking": "R8: r7 (sat先) 已匹配 clip/var/chroma 但 mean 偏暗 -42.4 vs -36.6 且 unique_B 46 vs 114; 测顺序交换(darken先)是否提升 B 多样性/mean, 注意白裁剪风险"
+      },
+      "test_result": {
+        "psnr_rgb": 22.91,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_gamma_RGB:1",
+        "thinking": "R9: r7 mean 偏暗 5.8dB(=-42.4 vs -36.6); 换 gamma 1.4 暗化(保高光/压缩中间调, 可能将 mean 拉回且保持 unique_R 高) 对照同饱和"
+      },
+      "test_result": {
+        "psnr_rgb": 21.67,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_gamma_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R10: pair2 雪背景(近中性)变满饱和品红+颗粒 → HSV S 量化 ×64 放大指纹; 单独测 satHSV5 分解 mean/var/chroma/zeros/unique, 判断是否还需 darken 步骤"
+      },
+      "test_result": {
+        "psnr_rgb": 27.55,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R11: pair1 复核 satHSV5 (pair0 最佳 PSNR 27.55, 信号匹配)"
+      },
+      "test_result": {
+        "psnr_rgb": 19.25,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R11: pair2 复核 satHSV5 (pair0 最佳 PSNR 27.55, 信号匹配)"
+      },
+      "test_result": {
+        "psnr_rgb": 15.38,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R11: pair3 复核 satHSV5 (pair0 最佳 PSNR 27.55, 信号匹配)"
+      },
+      "test_result": {
+        "psnr_rgb": 15.92,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R11: pair4 复核 satHSV5 (pair0 最佳 PSNR 27.55, 信号匹配)"
+      },
+      "test_result": {
+        "psnr_rgb": 18.18,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:5,brightness_darken_shfit_HSV:2",
+        "thinking": "R15: pair2 显示 HSV S=1 使 G 唯一值坍缩(80 vs 203), 需 YCrCb 饱和(连续函数保留通道多样性); V-shift 暗化提供跨图变化的 mean(-22~-37)且压掉白裁剪; 测 YCrCb 16x + HSV V-0.2"
+      },
+      "test_result": {
+        "psnr_rgb": 17.02,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:5,brightness_darken_shfit_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:4",
+        "thinking": "R17: sev 扫描 (SKILL 强制): HSV5 已高度匹配 pair0 信号, 测 sev4 (20x) 检查 G 唯一值/白裁剪/PSNR 是否更优"
+      },
+      "test_result": {
+        "psnr_rgb": 27.56,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:4",
+        "thinking": "R17: sev 扫描 (SKILL 强制): HSV5 已高度匹配 pair0 信号, 测 sev4 (20x) 检查 G 唯一值/白裁剪/PSNR 是否更优"
+      },
+      "test_result": {
+        "psnr_rgb": 15.38,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R18: 保存 pair2 模拟图做视觉对比 (目标颗粒/色块特征)"
+      },
+      "test_result": {
+        "psnr_rgb": 15.38,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R19: r7 组合在 pair1 复核 (pair0 PSNR 23.86)"
+      },
+      "test_result": {
+        "psnr_rgb": 18.99,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R19: r7 组合在 pair2 复核 (pair0 PSNR 23.86)"
+      },
+      "test_result": {
+        "psnr_rgb": 17.62,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:1",
+        "thinking": "R21: r7 在 pair1/2 过截断 → 试更弱 darken (sev1 -0.1) + 更强饱和 3x 补偿 mean/chroma; 检查 pair0 是否比 23.86 更优"
+      },
+      "test_result": {
+        "psnr_rgb": 21.68,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R22: 最终候选 support 复核 pair3"
+      },
+      "test_result": {
+        "psnr_rgb": 16.56,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "R22: 最终候选 support 复核 pair4"
+      },
+      "test_result": {
+        "psnr_rgb": 17.38,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_YCrCb:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "信号重释: peeled §B rgb_ratio=1.7976>1.4→YCrCb色度噪声; luma noise_prior sigma=0.74 但5对目标均见彩色颗粒(品红/绿斑,色度型), sim_r7等确定性模拟均光滑无法复现→漏噪声步骤; 噪声先于饱和度(物理), 饱和2x放大的色度噪声即为目标颗粒; noise_prior对纯色度噪声不敏感(灰域MAD假阴性). 测 sigma级 sev3."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=19800%)",
+          "global:mean_shift (diff=0.0262)",
+          "global:variance_ratio (diff=37%)"
+        ],
+        "pipeline": "noise_gaussian_YCrCb:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "thinking": "信号重释: 噪声族排除(noise_gaussian_YCrCb sev1 即含 luma sigma=12.75, 目标剥离残差 luma sigma=0.74; impulse/poisson/speckle 更不符). 确定性链中: R0 sat1(2x) pair0 过冲 chroma 1.548 vs 1.432 但 R0 cross-pair 记录 pair1 目标 chroma_ratio=2.62 > 2x 尺度, 提示真实缩放约3x; 测 sat_YCrCb:2(3x)+darken_RGB:2(mean shift -38 匹配 -36.6, 32% zeros)"
+      },
+      "test_result": {
+        "psnr_rgb": 21.93,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:2",
+        "thinking": "信号重释: R0 记录 target mean shift 跨图 -22~-37 (非恒定), RGB 减法 shift sev2 恒 -38 只匹配 pair0, 解释 support 泛化差; HSV V-shift sev2 (V-0.2=乘法式) 随内容产生 -22~-37 且白点变灰(255*0.8=204, 与 pair2 雪背景变灰一致); R0 仅测过 HSV3(过强 -51.7), HSV2 组合(YCrCb1+HSV2)未测; 32% zeros 可由 V<51 截断产生"
+      },
+      "test_result": {
+        "psnr_rgb": 21.4,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "thinking": "support 泛化检验 pair1: R0 记录该目标 chroma_ratio=2.62 (>2x 尺度), sat_YCrCb2(3x) 是否优于 R0 sat1 的 18.99dB; 保持 darken_RGB2 (mean -38, 对比 V<51 截断)"
+      },
+      "test_result": {
+        "psnr_rgb": 19.5,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "thinking": "support 泛化检验 pair2 (颗粒最强、R0 PSNR 最低 17.62): 若目标颗粒=强色度放大, sat_YCrCb2(3x) 应提升此对; 保持 darken_RGB2"
+      },
+      "test_result": {
+        "psnr_rgb": 16.94,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "quantization_median:1,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "信号重释: SKILL 信号表 unique_G=114<200 → compression/quantization EXISTS (0% FP); block_boundary=1.0039 排除 JPEG, 但 quantization_median 未测; R0 把 unique_G 归因裁剪, 但 target 中颗粒/斑驳纹理与 unique 分布(B=114<G=191<R=245)更像量化类别边界被饱和放大; 测 quant_median:1(20类)+sat1(2x)+darken2"
+      },
+      "test_result": {
+        "psnr_rgb": 23.69,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "quantization_median:1,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "noise_impulse:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "thinking": "信号重释: peeled §B extreme_pct=50.86% 被 R0 按'JPEG/blur 残留假阳性'规则忽略, 但本挑战 block_boundary=1.0039 排除 JPEG、spectral_slope_ratio=0.916 排除 blur → 该 FP 前提不成立; skimage s&p 对 RGB 逐通道独立置0/255→彩色椒盐: luma MAD 不敏感(sigma=0.74)、rgb_ratio=1.7976、5对目标平滑区均见彩色细颗粒; pair2 背景灰色仅带斑点(非饱和均匀品红)支持弱饱和+独立斑点; 测 impulse:3(5%/通道)+sat1+darken2"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "noise:sigma (diff=200%)",
+          "noise:structured_residual (FWHM=4.0px)",
+          "global:mean_shift (diff=0.0335)",
+          "global:variance_ratio (diff=52%)"
+        ],
+        "pipeline": "noise_impulse:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "thinking": "support 泛化检验 pair3: 补全 sat2(3x) 五对验证 (pair0/1/2 已测: 21.93/19.50/16.94, 两项低于 R0 sat1 基线)"
+      },
+      "test_result": {
+        "psnr_rgb": 16.74,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "thinking": "support 泛化检验 pair4: 补全 sat2(3x) 五对验证 (pair0/1/2/3 已测 21.93/19.50/16.94/16.74)"
+      },
+      "test_result": {
+        "psnr_rgb": 17.94,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "saturate_strengthen_HSV:4",
+      "psnr_rgb": 27.56,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 27.55,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 23.86,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "quantization_median:1,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 23.69,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:1",
+      "psnr_rgb": 22.91,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 21.93,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:1",
+      "psnr_rgb": 21.68,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_gamma_RGB:1",
+      "psnr_rgb": 21.67,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:2",
+      "psnr_rgb": 21.4,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:2",
+      "psnr_rgb": 20.09,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 19.5,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 19.25,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 18.99,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 18.59,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:3",
+      "psnr_rgb": 18.51,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 18.18,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 17.94,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 32
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 17.62,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 17.38,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:5,brightness_darken_shfit_HSV:2",
+      "psnr_rgb": 17.02,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 16.94,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 16.74,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:4,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 16.71,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 16.56,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 15.92,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 15.38,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:4",
+      "psnr_rgb": 15.38,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 15.38,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:3,saturate_strengthen_HSV:5",
+      "psnr_rgb": 15.25,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:3",
+      "psnr_rgb": 14.52,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "saturate_strengthen_YCrCb",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "brightness_darken_shfit_RGB",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "选择依据: (1) pair0 主分析: PSNR 23.86 dB / CI 7/10; pct_zero 32.0% 与 target 精确一致, variance_ratio 1.438 vs 1.407, chroma_ratio 1.548 vs 1.432, 白裁剪 0 vs target 0; (2) support 4 对复核 PSNR 18.99(p1)/17.62(p2)/16.56(p3)/17.38(p4), CI 6-8/10, unique_R/G/B 在三项比较中全部通过(--unique 唯一值均 <20% 误差); (3) 相对 HSV 饱和族的关键优势: pair2 G 唯一值误差 5% vs 58%, 且不遗留 1.77% 白裁剪; (4) 顺序证据: saturate 先于 darken (r8 反序出现 6.5% 白裁剪且 PSNR 22.91<23.86); (5) 排除项: JPEG (bb=1.004), blur (gm_ratio=0.92, slope ratio=0.916), noise (sigma=0.74<2, 已剥离残差 §B 为 FP); (6) PSNR<30 的原因: 强饱和将 8bit 色度量化噪声放大为可见颗粒, 该随机纹理不可逐像素复现, 属 PSNR 上界而非类型错误。",
+    "support_verification": {
+      "pair0": {
+        "psnr": 23.86,
+        "ci": "7/10",
+        "pct_zero": "32.0 vs 32.0"
+      },
+      "pair1": {
+        "psnr": 18.99,
+        "ci": "6/10",
+        "unique_all_pass": true
+      },
+      "pair2": {
+        "psnr": 17.62,
+        "ci": "6/10",
+        "unique_all_pass": true
+      },
+      "pair3": {
+        "psnr": 16.56,
+        "ci": "8/10",
+        "unique_all_pass": true
+      },
+      "pair4": {
+        "psnr": 17.38,
+        "ci": "7/10",
+        "unique_all_pass": true
+      }
+    },
+    "alternatives": [
+      {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "psnr": 27.55,
+        "note": "pair0 最高但在 pair2 G 唯一值坍缩且遗留白裁剪; sev4 等价 (27.56)"
+      },
+      {
+        "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:1",
+        "psnr": 21.68,
+        "note": "若真实 severity 更温和的备份"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 18.67 dB)",
+    "signal_reinterpretation": [
+      "重跑 run_full_analysis (pair0) → full_analysis_R1.json, 信号与 R0 完全一致: block_boundary=1.0039 (JPEG 排除, 0%FP), gm_ratio=0.9215/spectral_slope_ratio=0.9159 (blur 排除), noise_prior_sigma=0.74, mean_shift=-36.6, clipped_fraction=0.3201, variance_ratio=1.4072, contrast_spread_ratio=0.7313, saturation_chroma_ratio=1.4319, unique=[245,191,114], dct_zero_ratio=0.4982",
+      "unique_G=114<200: SKILL 信号表称 compression/quantization EXISTS (0% FP), R0 归因于 32% 裁剪. 重释: JPEG 已被 block_boundary=1.0039 排除; quantization_median 未测 → 候选 C4 验证 (pair0 23.69dB < R0 23.86, unique 误差反而扩大至 22/23/34%) → 量化解释否定, 原裁剪归因维持",
+      "peeled §B (R0 管线剥离): extreme_pct=50.86%, vm_slope=0.3129, var_slope=-3.9029, spatial_corr=0.9897, rgb_ratio=1.7976, ch_stds R17.0/G16.1/B9.5, sigma_peeled=1.98. 重释: R0 使用的 'extreme_pct>50%+sigma<5 → 假阳性' 规则前提是 JPEG/blur 残留, 本挑战两者均被排除 → 不能直接判 FP, 需检验噪声候选 (C1/C5)",
+      "噪声族界限: x_distortion 中 noise_gaussian_YCrCb 各档 sigma_l=[0.05..0.09] (12.75-22.95/255) 必然产生强 luma 噪声, 与目标 luma MAD 0.74 矛盾; speckle/poisson 同理; 仅 noise_impulse 逐通道独立置 0/255 可绕开 MAD. C1 信号验证 WEAK (sigma diff=19800%), C5 信号验证 MISMATCH 0✓/4✗ (sigma 200%, var 52%, mean 0.0335) 且模拟颗粒密度远低于目标 → 噪声族整体排除",
+      "饱和度严重度边界: R0 记录 pair1 目标 chroma_ratio=2.62 (>2x), 提示 3x; 但 x_distortion 映射 sat_YCrCb=[2,3,5,8,16]x, pair0 剥离残差随倍数单调恶化 (sev1 residual_std=15.3, sev2=19.9, sev4=37.2), C2 五对验证均值 18.61 < R0 18.88 → severity 1 (2x) 维持",
+      "暗化子类型边界: R0 记录跨图 mean -22~-37, RGB 减法 sev2 恒 -38 只匹配 pair0; HSV V-shift sev2 乘法式可产生跨图变化, 但 C3 pair0 21.40dB 且 pct_zero 过截断 +15.7% → RGB 减法 sev2 维持",
+      "残余致密彩色颗粒: 5 对目标平滑区均见低幅致密色度颗粒, 所有库内确定性模拟 (sat 2x/3x, quant_median, HSV 暗化) 均光滑无法复现; 噪声族密度/方差失配 → 判为 PSNR 上界/支撑伪影性质, 非退化类型错误"
+    ],
+    "candidates_ranked": [
+      {"rank": 1, "pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2", "validation": "5 对 PSNR 21.93/19.50/16.94/16.74/17.94, 均值 18.61", "delta_vs_r0": -0.27, "verdict": "REJECT (未达 +2dB)"},
+      {"rank": 2, "pipeline": "quantization_median:1,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2", "validation": "pair0 PSNR 23.69, CI 4/10", "delta_vs_r0": -0.17, "verdict": "REJECT"},
+      {"rank": 3, "pipeline": "saturate_strengthen_YCrCb:1,brightness_darken_shfit_HSV:2", "validation": "pair0 PSNR 21.40, pct_zero 过截断 +15.7%", "delta_vs_r0": -2.46, "verdict": "REJECT"},
+      {"rank": 4, "pipeline": "noise_gaussian_YCrCb:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2", "validation": "pair0 SIGNAL WEAK (1✓/3✗)", "verdict": "REJECT"},
+      {"rank": 5, "pipeline": "noise_impulse:3,saturate_strengthen_YCrCb:1,brightness_darken_shfit_RGB:2", "validation": "pair2 SIGNAL MISMATCH (0✓/4✗)", "verdict": "REJECT"}
+    ],
+    "support_verification": {
+      "r0_pipeline_5pair": {"pair0": 23.86, "pair1": 18.99, "pair2": 17.62, "pair3": 16.56, "pair4": 17.38, "avg": 18.88},
+      "best_r1_candidate_5pair": {"pipeline": "saturate_strengthen_YCrCb:2,brightness_darken_shfit_RGB:2", "pair0": 21.93, "pair1": 19.50, "pair2": 16.94, "pair3": 16.74, "pair4": 17.94, "avg": 18.61},
+      "conclusion": "无候选 >40dB 或相对 R0 +2dB; R0 五对均值最优"
+    },
+    "test_candidate_calls": 9,
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "saturate_strengthen_YCrCb", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "brightness_darken_shfit_RGB", "severity": 2, "verdict": "UNCERTAIN"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "5 个新候选 (9 次 test_candidate) 全部被证据否定: 噪声族与 luma MAD 0.74 矛盾且信号验证 WEAK/MISMATCH; 3x 饱和五对均值 18.61 (-0.27dB); 量化使 unique 误差扩大; HSV 暗化 pair0 过截断 -2.46dB。R0 管线 photometric 信号 (pct_zero 32.0 精确, chroma/var/mean <8%) 与五对支持均值最优, 保留为 R1 管线, 由训练后 PSNR 仲裁。"
+    }
+  }
+}

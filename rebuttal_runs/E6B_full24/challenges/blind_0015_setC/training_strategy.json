@@ -1,0 +1,32 @@
+{
+  "strategy": "direct",
+  "architecture": {
+    "attention_type": "swin",
+    "window_size": 8,
+    "use_simple_gate": true,
+    "use_gcm": false,
+    "use_color_pre": false,
+    "use_color_mlp": false,
+    "use_dual_branch": false,
+    "use_csn": false,
+    "use_channel_curve": false,
+    "use_pcp": false,
+    "use_sca": false,
+    "use_gdfn": false,
+    "use_fpro": false,
+    "use_freqmod": false,
+    "embed_dim": 64
+  },
+  "lr": 0.0005,
+  "epoch_budget": 2,
+  "batch_size": 16,
+  "signal_basis": [
+    "blur 步 verdict=UNCERTAIN (blur_glass:1): step3_blur=BLUR_UNLIKELY, gm_ratio=0.5068, spectral_slope_ratio=1.071<1.08, anisotropy=0 且无 motion 确认 (motion 仅跨族备份, pair0 PSNR 21.93 低于 glass 26.35) → OCAB 门控不成立 (需 anisotropy>1.7 + motion)",
+    "global 步 verdict=UNCERTAIN (brightness_darken_shfit_RGB:3): brightness_mean_shift=-50.8, variance_ratio=0.8269 但 contrast_from_variance=false, contrast_spread_ratio=0.9033, 受裁剪/模糊解释 → 非 contrast 型 → ColorPre 门控不成立 (仅 contrast Tier A 启用)",
+    "FiLM-GCM 条件不成立: 需 contrast + 结构化(motion/jpeg) 的 Tier A variance_ratio; 本挑战 block_boundary=0.9944<1.05 (无 JPEG), 无结构化局部确认, 全局步非 contrast (contrast_detected_raw=false)",
+    "无 noise 步: peeled_noise_check sigma=1.48<2, extreme_pct=62.41% 为已知 blur 残差假阳性; 最终管线仅 blur_glass:1 + brightness_darken_shfit_RGB:3",
+    "overall verdict=UNCERTAIN/Tier 3 → 按 exp37 纯 Swin + Direct 安全兜底 (组件盲识别场景 0/24 胜); True Ft 在 2-epoch 预算下 ≈ Direct (exp37/38)",
+    "SimpleGate 默认常开 (-32K, exp39 8/9 退化安全)"
+  ],
+  "rationale": "两步退化均为低置信 UNCERTAIN：模糊仅 glass sev1 (gm_ratio=0.507, 无 anisotropy/无 motion 证据)，全局为 brightness darken (mean_shift=-50.8) 而非 contrast，且无 JPEG/noise 证据。OCAB/FiLM-GCM/ColorPre 的 Tier S/A 门控条件均不满足，按 finetune_strategy.md §七 采用纯 Swin + SimpleGate + Direct, lr=5e-4, 2 epoch, 由 GT PSNR 仲裁 glass shuffle 的顺序/类型不确定性。"
+}

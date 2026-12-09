@@ -1,0 +1,37 @@
+{
+  "challenge_id": "blind_0024_rep3",
+  "pipeline": [
+    {"function": "blur_glass", "severity": 1, "verdict": "UNCERTAIN"},
+    {"function": "saturate_strengthen_HSV", "severity": 2, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "saturate_strengthen_HSV", "severity": 2}],
+      "psnr": 19.91,
+      "function_family": "global-saturation-only",
+      "stats": {"mean_shift": -31.0, "variance_ratio": 1.2311, "clipped_fraction": 0.0398},
+      "reason": "灰度统计与 target 精确匹配 (target: -34.7 / 1.2305 / 0.0404)，但 block_boundary=1.11 与 mottling 未解释"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 2}, {"function": "saturate_strengthen_HSV", "severity": 2}],
+      "psnr": null,
+      "function_family": "deterministic-blur",
+      "reason": "确定性模糊跨族备份：若 glass 随机成分判断错误，σ=2 高斯模糊可解释 block_boundary 塌缩与 p3 平滑/方差下降"
+    },
+    {
+      "pipeline": [{"function": "brightness_darken_gamma_RGB", "severity": 3}],
+      "psnr": 18.14,
+      "function_family": "brightness-gamma",
+      "stats": {"mean_shift": -34.1, "variance_ratio": 1.154, "clipped_fraction": 0.0247},
+      "reason": "纯灰度匹配的跨族备份 (mean/var/clip 接近)，无 chroma 增强"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "ci_pass_rate": "7/10",
+    "mode": "PSNR (sigma=1.1; reference mismatch suspected — 所有确定性候选 PSNR<=20.4dB，与 residual 高频 sigma=1.11/gm_ratio=1.86 矛盾, 改以灰度统计量为主判据)",
+    "rationale": "5 对信号一致：无 JPEG (block_boundary≈1.000, clean≈1.12)、无噪声 (sigma 0.74-1.24)、全局变暗 (-11.6~-53.1) + 强 chroma 增强 (1.27-3.74)。saturate_strengthen_HSV:2 单一全局机制即可精确复现 pair0 的 mean_shift/variance_ratio/clipped_fraction 与 pair3 的 mean_shift；blur_glass:1 由 pair3 的 glass_score=0.93/spectral_slope_ratio=1.33/gm_ratio=0.18 触发, 且解释所有 pair 的 block_boundary 由 1.12 塌缩至 1.00 与 zc 密度翻倍。glass1+HSV2 在 p0 得 PSNR=20.42 (CI 7/10, 全场最佳)，p3 得 18.83 (mean -11.3 vs -11.6, var 0.49 vs 0.36, clip 0.36 vs 0.30)。PSNR 上限 ~20dB 与 target 高频远高于 clean (gm 1.86) 而残差高频 sigma 仅 1.11 相互矛盾, 判定 clean 参考存在压缩/平滑不匹配, 无法通过 PSNR>40 确认；两步含随机成分 (glass shuffle)，按协议 Tier 3 标记 UNCERTAIN，交由训练后 PSNR 仲裁。",
+    "support_checks": "p0: PSNR 20.42; p1: peeled residual std 17.8; p2: 19.0; p3: PSNR 18.83; p4: 16.7"
+  }
+}

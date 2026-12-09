@@ -1,0 +1,580 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "block_boundary=0.9724 (<1.05, 0%FP signal) + unique_G=228 (ratio 0.89, >200) → JPEG unlikely; unique_G loss explainable by global clipping (clipped_fraction=0.1186)",
+      "blur": "gm_ratio=0.3549 but spectral_slope_ratio=0.9828 (threshold 1.08) and FFT anisotropy=0.00; gm drop matches squared multiplicative darkening scale (~0.6^2) → blur unlikely",
+      "noise": "noise_prior sigma=0.74 < 2 → NO_NOISE (skip Step 3); spatial_corr=0.87 reflects structured global residual, not noise",
+      "global": "mean_shift=-69.1, variance_ratio=0.409, saturation_chroma_ratio=0.324, clipped_fraction=0.1186 (heavy clipping) → brightness darken + saturation weaken; brightness_clip_explains_variance=true"
+    },
+    "mode": "PSNR (sigma=0.74)",
+    "signal_reasoning": [
+      "variance_ratio=0.409 ≈ 0.6^2 and gm_ratio=0.3549 ≈ 0.6^2 → multiplicative darkening with scale ~0.6 (HSV V shift) rather than additive shift",
+      "chroma_ratio=0.324 < variance_ratio → extra chroma reduction beyond luminance scaling → saturation weaken present",
+      "mean_shift=-69.1 is large; HSV V-shift sev4 (ΔV=0.4) gives multiplicative scale ~0.6 in bright regions",
+      "spectral_slope unchanged → no blur; block_boundary normal → no JPEG; sigma=0.74 → no noise",
+      "contrast_weaken would preserve mean (observed mean drop) and gamma (>1) would strengthen saturation (observed weaken) → ruled out in favor of brightness+saturation"
+    ]
+  },
+  "noise_6step_check": {
+    "note": "sigma=0.74 < 2 → NO_NOISE per SKILL Step 0.5 gating; peeled_noise_check run on exact pipeline (blur_gaussian:1,brightness_darken_gamma_HSV:5) residual",
+    "noise_prior_sigma": 0.74,
+    "initial_extreme_zero_ratio": 0.0007,
+    "initial_spatial_corr": 0.8746,
+    "initial_cross_channel_corr": 0.4649,
+    "initial_residual_intensity_corr": 0.712,
+    "peeled_residual_std": 0.1,
+    "peeled_extreme_pct": 100.0,
+    "peeled_vm_slope": 1.8533,
+    "peeled_var_slope": 0.0,
+    "peeled_spatial_corr": 0.8793,
+    "peeled_rgb_ratio": 2.6596,
+    "peeled_cross_ch_corr": 0.4665,
+    "peeled_noise_prior_sigma": 0.99,
+    "diagnosis": "NO_NOISE: 剥离精确确定性管线后残差 std=0.1（仅 uint8 量化），§B 数值为近零残差下的退化统计（degenerate），实际无噪声"
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "Qwen/API unavailable; sigma=0.74 outside boundary band (2,10), gate not triggered"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:4",
+        "thinking": "R1-1: mean_shift=-69.1, variance_ratio=0.409≈0.6^2, gm_ratio=0.355≈0.6^2 → 乘性变暗 (HSV V-shift sev4, ΔV=0.4) 单独基线; 检验亮度分量"
+      },
+      "test_result": {
+        "psnr_rgb": 26.88,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:4,saturate_weaken_HSV:2",
+        "thinking": "R1-2: R1-1 BHSV4=26.88dB 且 target 暗部 clipping 多 7.9pp; chroma_ratio=0.324 远低于纯亮度乘性(k~0.55)预测 → 加 saturation weaken; HSV sev2 (scale 0.55) 按 0.324/0.55 估计"
+      },
+      "test_result": {
+        "psnr_rgb": 24.21,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:4,saturate_weaken_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "thinking": "R1-3: HSV V-shift 欠暗 (clipping 少 7.9pp) 且 chroma 缩减幅度超出纯乘性; gamma 变暗逐通道压缩暗部 → 同时解释 mean_shift/variance/chroma/大量0值; gamma=2.1 (sev3)"
+      },
+      "test_result": {
+        "psnr_rgb": 18.39,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:4",
+        "thinking": "R1-4: mean_shift=-69.1 ≈ -0.27*255=-68.85 精确匹配 RGB 加法 shift sev4; HSV4 模拟过截断 (0值多7.9pp, 唯一色过少), 加法 shift+clipping 更平滑, 与 target 更高唯一色数/更低HF一致"
+      },
+      "test_result": {
+        "psnr_rgb": 20.31,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:4",
+        "thinking": "R1-5: target 保留 228-252 唯一色级 (近 clean 256) 说明映射保范围 (高光 255→255), 排除加性/HSV V-shift 的截断式压色阶; gamma 幂映射符合; 估算 γ=2.6 (sev4) 给出 mean_shift≈-63"
+      },
+      "test_result": {
+        "psnr_rgb": 21.92,
+        "ci_pass": "0/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:3",
+        "thinking": "R1-6: target 色阶 252/252/228 需保满量程映射; HSV-V gamma 仅幂变 V (max通道), 非最大通道乘性缩放 (k=V^(g-1)) 保留二维色级多样性; gamma=2.2 (sev3) 估算 mean_shift≈-60~-70"
+      },
+      "test_result": {
+        "psnr_rgb": 18.3,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:4",
+        "thinking": "R1-7: gamma_HSV:3 色级完美 (G/B diff 2%) 但欠暗 (target 0值多 5.7pp, impulse_zero 49%); severity 扫描 → sev4 (gamma=2.7) 加强暗部"
+      },
+      "test_result": {
+        "psnr_rgb": 22.28,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:5",
+        "thinking": "R1-8: severity 扫描继续; gamma_HSV:4=22.28dB, 0值仍少 3.1pp; sev5 (gamma=3.5) 加深暗部, 检验是否与 target 的 clipping 匹配"
+      },
+      "test_result": {
+        "psnr_rgb": 28.53,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:5,blur_gaussian:1",
+        "thinking": "R2-1: 信号向量对比 — gamma_HSV5 模拟 gm_ratio=0.754/dct_zero=0.372 vs target 0.355/0.695, 近平滑度大缺口; mean/variance/chroma/clip 已匹配 → 加 gaussian blur sev1 (最小, sigma=1), 顺序 brightness→blur (priority0)"
+      },
+      "test_result": {
+        "psnr_rgb": 36.24,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:5,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R2-2: R2-1 gamma→blur 36.24dB CI9/10; 测顺序变体 blur→gamma (brightness priority=2, ISP后照明), 检验生成顺序"
+      },
+      "test_result": {
+        "psnr_rgb": 71.33,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-C0 复核 R0 管线 pair0: mean_shift=-69.1 + variance_ratio=0.409 且保满量程色级 228-252 → gamma_HSV:5; gm_ratio=0.355 vs gamma-only 模拟 0.754 的平滑度缺口 → blur_gaussian:1; 顺序由 R0 反向测试仅 36.24dB 确认 blur→brightness"
+      },
+      "test_result": {
+        "psnr_rgb": 71.33,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-C1 blur 严重度边界排他: gm_ratio=0.355 缺口已被 sev1 在 pair0 精确复现 (71.33dB), 但 sev1 是下界, 测 sev2 确认非欠/过估计"
+      },
+      "test_result": {
+        "psnr_rgb": 32.48,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_RGB:5",
+        "thinking": "R1-C2 gamma 子类型边界排他: R0 已测 gamma_RGB sev3/4 (18.39/21.92dB) 劣于 gamma_HSV:5; 但 sev5 未测, 补测确认子类型 (信号: unique_G 228/252/252 保满量程, 两种 gamma 均可保 255→255)"
+      },
+      "test_result": {
+        "psnr_rgb": 27.28,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_RGB:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5,compression_jpeg:1",
+        "thinking": "R1-C3 隐藏 JPEG 排他: step1 报 MILD_COMPRESSION_POSSIBLE (dct_zero_ratio=0.6953>0.5), 但 block_boundary=0.9724<1.05 (0%FP 信号) 且变暗使 AC 系数整体归零可触发 dct 阈值; R0 模拟已 0% 误差复现 block_boundary/unique_G; 测追加 JPEG sev1 是否带来改善"
+      },
+      "test_result": {
+        "psnr_rgb": 38.06,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5,compression_jpeg:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_HSV:5",
+        "thinking": "R1-C4 全局函数边界排他: run_full_analysis 启发式判定 BRIGHTNESS_darken_sev4 (mean_shift=-69.1), R0 用 gamma_HSV:5 解释; shfit_HSV 仅测过 sev4 无 blur (26.88dB), 补测 sev5+blur 确认非 V-shift 型变暗。信号: target 保留 228-252 色级且 clipped=11.9% → shfit sev5 (ΔV=0.5) 应过度截断"
+      },
+      "test_result": {
+        "psnr_rgb": 21.73,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-S1 support pair1 验证 R0 管线: 与 pair0 同管线, 检查跨图一致性 (R0 记录 72.06dB CI10/10)"
+      },
+      "test_result": {
+        "psnr_rgb": 72.06,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-S2 support pair2 验证 R0 管线: 与 pair0 同管线, 检查跨图一致性 (R0 记录 79.87dB CI10/10)"
+      },
+      "test_result": {
+        "psnr_rgb": 79.87,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-S3 support pair3 验证 R0 管线: 与 pair0 同管线, 检查跨图一致性 (R0 记录 70.47dB CI10/10)"
+      },
+      "test_result": {
+        "psnr_rgb": 70.47,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "thinking": "R1-S4 support pair4 验证 R0 管线: 与 pair0 同管线, 检查跨图一致性 (R0 记录 70.76dB CI10/10)"
+      },
+      "test_result": {
+        "psnr_rgb": 70.76,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "ACCEPT"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 79.87,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 72.06,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 71.33,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 71.33,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 70.76,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 70.47,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5,compression_jpeg:1",
+      "psnr_rgb": 38.06,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:5,blur_gaussian:1",
+      "psnr_rgb": 36.24,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "blur_gaussian:2,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 32.48,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 28.53,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_RGB:5",
+      "psnr_rgb": 27.28,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:4",
+      "psnr_rgb": 26.88,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:4,saturate_weaken_HSV:2",
+      "psnr_rgb": 24.21,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:4",
+      "psnr_rgb": 22.28,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:4",
+      "psnr_rgb": 21.92,
+      "ci_pass": "0/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_shfit_HSV:5",
+      "psnr_rgb": 21.73,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:4",
+      "psnr_rgb": 20.31,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3",
+      "psnr_rgb": 18.39,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:3",
+      "psnr_rgb": 18.3,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_gaussian",
+        "severity": 1,
+        "verdict": "LIKELY"
+      },
+      {
+        "function": "brightness_darken_gamma_HSV",
+        "severity": 5,
+        "verdict": "LIKELY"
+      }
+    ],
+    "overall_verdict": "LIKELY",
+    "tier": 1,
+    "psnr_rgb": 71.33,
+    "ci_pass_rate": "10/10",
+    "rationale": "精确命中: blur_gaussian:1 → brightness_darken_gamma_HSV:5 在 pair0 仿真 PSNR=71.33dB (CI 10/10, 全部 content-independent 指标 0% 误差); 4 对 support 复核 70.47/70.76/72.06/79.87dB (全 CI 10/10)。关键推导: (1) 大幅变暗 mean_shift=-69.1 且保满量程色级 (252/252/228) 排除加性/HSV-V-shift 截断式变暗 → gamma 类; (2) gamma_HSV 匹配 mean/variance/chroma/clipping (0.330 vs 0.324) 说明无独立 saturation 步骤; (3) 信号向量对比显示残余平滑度缺口 (gm_ratio 0.754 vs 0.355, dct_zero 0.372 vs 0.695) → 补 gaussian blur sev1; (4) 顺序 blur→brightness 精确命中 (brightness priority=2), 反向仅 36.24dB。无 noise (sigma=0.74, 剥离残差 std=0.1), 无 JPEG (block_boundary 0.9724, 命中模拟 0.9723), 无 motion (FFT anisotropy=0)"
+  },
+  "support_validation": [
+    {
+      "pair": 1,
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 72.06,
+      "ci_pass": "10/10"
+    },
+    {
+      "pair": 2,
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 79.87,
+      "ci_pass": "10/10"
+    },
+    {
+      "pair": 3,
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 70.47,
+      "ci_pass": "10/10"
+    },
+    {
+      "pair": 4,
+      "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5",
+      "psnr_rgb": 70.76,
+      "ci_pass": "10/10"
+    }
+  ],
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "R0 verdict=LIKELY 但训练 support PSNR=31.54 < 35 dB",
+    "signal_reinterpretation": [
+      "全量重跑 pair0 (full_analysis_R1.json) 与 R0 full_analysis.json 逐字段一致，仅 residual_intensity_corr 0.712→0.7082（代码内 50k 随机子采样波动），无新增/被忽略/边界外信号",
+      "noise 重释: step2 verdict=GAUSSIAN_YCrCb 属已知 FP 模式——cross_channel_corr=0.4649>0.12 且 residual_intensity_corr=0.708>0.15 触发 gamma_suspect_from_noise=true；noise_prior sigma=0.74<2 → SKILL Step0.5 判 NO_NOISE；peeled_noise_check 在精确管线上 residual std=0.1（仅 uint8 量化），§B extreme_pct=100%/vm_slope=1.85 为近零残差退化统计假阳性 → 不生成噪声候选",
+      "compression 重释: dct_zero_ratio=0.6953>0.5 触发 MILD_COMPRESSION_POSSIBLE，但 block_boundary=0.9724<1.05（0%FP 强信号），unique_G=228(ratio 0.89)；重度变暗把 AC 能量压近零即可触发 DCT 阈值，R0 模拟已 0% 误差复现 block_boundary/unique_G；排他验证: 追加 compression_jpeg:1 → 38.06dB/CI 5/10，拒绝",
+      "blur 重释: DT BLUR_UNLIKELY（gm_ratio=0.355 但 spectral_slope_ratio=0.983<1.08）——gm 下降由乘性变暗(~0.6^2)主导，属阈值边界耦合误判；R0 已用 blur_gaussian:1 补足平滑度缺口；边界排他: blur sev2 → 32.48dB/CI 7/10，确认 sev1（下界）为最优",
+      "global 重释: 启发式 BRIGHTNESS_darken_sev4+SATURATION_weaken_sev5，gamma_HSV:5 单步解释 mean_shift=-69.1/variance_ratio=0.409/chroma_ratio 0.330 vs target 0.324/clipped 11.9%，无独立 saturation；函数/子类型边界排他: gamma_RGB:5 → 27.28dB、shfit_HSV:5 → 21.73dB，均拒绝",
+      "顺序重释: blur→brightness 71.33dB vs 反向 36.24dB（R0 R9），方向确认",
+      "训练 support PSNR 31.54 与盲识别一致性: 精确仿真在 5 对 support 上 70.47–79.87dB（CI 全 10/10，content-independent 指标 0% 误差），像素级确认管线正确；31.54 归因于 gamma sev5 重度变暗的恢复难度/模型容量，而非退化识别错误，无盲识别修正空间"
+    ],
+    "candidate_ranking": [
+      {"rank": 1, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "pair0_psnr_rgb": 71.33, "ci_pass": "10/10", "decision": "KEEP (incumbent)"},
+      {"rank": 2, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5,compression_jpeg:1", "pair0_psnr_rgb": 38.06, "ci_pass": "5/10", "decision": "REJECT (掩盖压缩排他: 排除隐藏 JPEG)"},
+      {"rank": 3, "pipeline": "blur_gaussian:2,brightness_darken_gamma_HSV:5", "pair0_psnr_rgb": 32.48, "ci_pass": "7/10", "decision": "REJECT (blur sev 边界: sev1 最优)"},
+      {"rank": 4, "pipeline": "blur_gaussian:1,brightness_darken_gamma_RGB:5", "pair0_psnr_rgb": 27.28, "ci_pass": "5/10", "decision": "REJECT (gamma 子类型边界: HSV 最优)"},
+      {"rank": 5, "pipeline": "blur_gaussian:1,brightness_darken_shfit_HSV:5", "pair0_psnr_rgb": 21.73, "ci_pass": "3/10", "decision": "REJECT (全局函数边界: 非 V-shift 型变暗)"}
+    ],
+    "support_validation": [
+      {"pair": 0, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "psnr_rgb": 71.33, "ci_pass": "10/10"},
+      {"pair": 1, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "psnr_rgb": 72.06, "ci_pass": "10/10"},
+      {"pair": 2, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "psnr_rgb": 79.87, "ci_pass": "10/10"},
+      {"pair": 3, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "psnr_rgb": 70.47, "ci_pass": "10/10"},
+      {"pair": 4, "pipeline": "blur_gaussian:1,brightness_darken_gamma_HSV:5", "psnr_rgb": 70.76, "ci_pass": "10/10"}
+    ],
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "blur_gaussian", "severity": 1, "verdict": "LIKELY"},
+        {"function": "brightness_darken_gamma_HSV", "severity": 5, "verdict": "LIKELY"}
+      ],
+      "overall_verdict": "LIKELY",
+      "rationale": "R1 重跑分析信号与 R0 完全一致；4 个边界/排他候选（blur sev2 32.48dB、gamma_RGB:5 27.28dB、+JPEG:1 38.06dB、shfit_HSV:5 21.73dB）全部显著劣于 incumbent 的 71.33dB(pair0)/mean 72.90dB(5 pairs)，无候选满足 >40dB 或 +2dB 改善；5 对 support 全 CI 10/10 像素级确认管线精确，训练 support PSNR 31.54<35 属恢复难度而非盲识别错误 → 维持 R0 pipeline 不变"
+    }
+  }
+}

@@ -1,0 +1,941 @@
+{
+  "challenge_id": "blind_0015_setC",
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "MILD_COMPRESSION_POSSIBLE low confidence: block_boundary=0.9944 (<1.05, 无JPEG证据), unique_G=202 vs clean 256 (边界), dct_zero_ratio=0.5135",
+      "blur": "BLUR_UNLIKELY: gm_ratio=0.5068 极低但 spectral_slope_ratio=1.071 (阈值1.08), anisotropy=0, pca=0; gm下降可能由全局变暗(HSV V-shift非线性压缩梯度)或真实blur导致",
+      "noise": "GAUSSIAN_YCrCb sigma=0.74 (极低, <2 → 实际无噪声); spatial_corr=0.684/cross_ch_corr=0.945 被全局亮度残差污染",
+      "global": "BRIGHTNESS_darken: mean_shift=-50.8, variance_ratio=0.827, clipped_fraction=0.0208, contrast/saturation未检出"
+    },
+    "mode": "PSNR (sigma=0.74 < 2)",
+    "sigma": 0.74,
+    "key_hypothesis": "brightness_darken_shfit sev2: 0.2*255=51 ≈ observed mean_shift 50.8; HSV与RGB两种shift均为sev2给出约-51; gm_ratio 0.507 优先怀疑 HSV V-shift (逐像素乘性压缩梯度) 而非真实blur",
+    "qwen_gate": {
+      "available": false,
+      "triggered": false,
+      "reason": "sigma=0.74<2 无需门控"
+    }
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2",
+        "thinking": "Round1: mean_shift=-50.8 精确匹配 shift sev2 (0.2*255=51); RGB均匀减0.2基线"
+      },
+      "test_result": {
+        "psnr_rgb": 20.88,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:2",
+        "thinking": "Round1: gm_ratio=0.507 表明梯度被乘性压缩, HSV V-shift sev2 逐像素缩放(1-c/V)符合; 同时 mean shift≈-51"
+      },
+      "test_result": {
+        "psnr_rgb": 21.9,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:2",
+        "thinking": "Round1: gamma 1.8 可使中间调均值降约50且暗部梯度乘性减小(gm~0.5), variance_ratio~0.83 可解释"
+      },
+      "test_result": {
+        "psnr_rgb": 14.91,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:1",
+        "thinking": "Round2: HSV shift sev2 已匹配 unique_G(199 vs 202); gm_ratio 0.507 与 slope_ratio 1.071 表明额外轻度模糊, 试 gaussian blur sev1 (sigma=1) 在 brightness 之后"
+      },
+      "test_result": {
+        "psnr_rgb": 23.94,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:2",
+        "thinking": "Round2: blur sev1 使 PSNR 21.9→23.9 有改善, 扫 severity+1 试 gaussian sigma=2"
+      },
+      "test_result": {
+        "psnr_rgb": 23.75,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,blur_gaussian:1",
+        "thinking": "Round2: RGB shift sev2 的 mean_shift=-51 与目标-50.8几乎精确一致; 目标 gm_ratio=0.507 低于纯shift, 补轻度 gaussian blur sev1 使方差从~1降至观测0.827"
+      },
+      "test_result": {
+        "psnr_rgb": 22.88,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "thinking": "Round3: 重读参数表: RGB shift sev3=0.2→-51 精确匹配 mean_shift=-50.8 (此前sev2=0.15误读); 目标 gm_ratio=0.507 高于 RGB2+blur1 的 0.455, 若先 blur 后 shift 则 shift 不再压缩梯度, 且 variance/spread 已被 blur 匹配 (0.830/0.903 vs target 0.827/0.903) — 试 blur→brightness 顺序"
+      },
+      "test_result": {
+        "psnr_rgb": 25.26,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+        "thinking": "Round3: 同函数对, 对比顺序 brightness→blur (canonical priority) vs blur→brightness; 全局信号 mean/clip/var/spread 已全部匹配, 判定顺序贡献"
+      },
+      "test_result": {
+        "psnr_rgb": 25.42,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+        "thinking": "Round3: 全局已锁定 RGB shift sev3; gaussian blur1 后 PSNR 25.4 仍欠佳, 按 SKILL MTF 提示 lens 与 gaussian 形状难区分, 试 disk radius=2 (blur_lens sev1)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.43,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "thinking": "Round3: blur 核估计失败(step3 无 anisotropy/glass_score), motion 未能排除; 试 motion sev1 (radius5,sigma1) 覆盖方向性模糊混淆对"
+      },
+      "test_result": {
+        "psnr_rgb": 21.93,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "thinking": "Round3: 覆盖 blur 混淆对: glass sev1 (sigma0.7+shuffle) — 直方图保持+梯度破坏, 符合 var 保持/gm 下降模式"
+      },
+      "test_result": {
+        "psnr_rgb": 26.46,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:2",
+        "thinking": "Round3: motion sev1 gm=0.611 偏高/glass1 gm=0.431 偏低, 目标 0.507 居中; motion 方向随机导致PSNR上限, 用 severity+1 对比 gm 与 hf_lf 匹配度"
+      },
+      "test_result": {
+        "psnr_rgb": 21.49,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "Round3: glass1 目前 PSNR 最高 (26.46); 对比顺序 blur→brightness (priority 排序更常见), 若更好则锁定"
+      },
+      "test_result": {
+        "psnr_rgb": 26.35,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "blur_glass:2,brightness_darken_shfit_RGB:3",
+        "thinking": "Round3: glass1 已是最佳(26.35/26.46); severity 扫描+1: glass2 (sigma0.9,shift2) 若 PSNR 提升则更新最佳, 否则锁定 sev1"
+      },
+      "test_result": {
+        "psnr_rgb": 26.07,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "thinking": "support pair1 复核: 使用 pair0 最优候选 (brightness RGB shift3 + glass1)"
+      },
+      "test_result": {
+        "psnr_rgb": 35.53,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "thinking": "support pair2 复核: 同 pair0 最优候选"
+      },
+      "test_result": {
+        "psnr_rgb": 25.33,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "thinking": "support pair3 复核: 同 pair0 最优候选"
+      },
+      "test_result": {
+        "psnr_rgb": 20.87,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "support pair3: brightness-first 模拟 clipping 比目标多6.3%, 试 blur→brightness 顺序 (先平滑再减51, 深色区受益更少 clipping)"
+      },
+      "test_result": {
+        "psnr_rgb": 20.7,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "thinking": "support pair3 blur 类型判别: glass1 PSNR 仅20.7; 对比 gaussian1 (确定性核) 在同顺序下是否更好, 判断 glass vs gaussian"
+      },
+      "test_result": {
+        "psnr_rgb": 20.42,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "support pair4 复核: 最终候选 blur(glass1)→brightness(RGB shift3)"
+      },
+      "test_result": {
+        "psnr_rgb": 29.64,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "support pair1 复核 (最终顺序 blur→brightness)"
+      },
+      "test_result": {
+        "psnr_rgb": 35.41,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "support pair2 复核 (最终顺序 blur→brightness)"
+      },
+      "test_result": {
+        "psnr_rgb": 25.25,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:3",
+        "thinking": "R1-T1: 信号重释—R0 从未单独测试 RGB shift sev3。mean_shift=-50.8 精确等于 sev3 的 0.2*255=51 (加性, 与 variance_ratio=0.827+clipped_fraction=0.0208 的裁剪方差压缩一致; 乘性 HSV/gamma 会同时把方差压到 ~0.3-0.5, 不符). run_full_analysis 判 BLUR_UNLIKELY (spectral_slope_ratio=1.071<1.08), gm_ratio=0.5068 可能由暗部裁剪压平梯度贡献. 若成立 PSNR>40"
+      },
+      "test_result": {
+        "psnr_rgb": 22.57,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-T2: 信号重释—R0 的确定性核排除仅覆盖 sev1 (gaussian1 PSNR 25.3). gm_ratio=0.5068 远低于 gaussian1 典型保留 (~0.6), 对应更强平滑; 目标 spectral_slope_ratio=1.071 与方差/裁剪指纹 (blur-first 减少暗部裁剪) 指向 sev2 (sigma=2). 确定性管线若正确应 PSNR>40"
+      },
+      "test_result": {
+        "psnr_rgb": 25.35,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "blur_lens:2,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-T3: 信号重释—lens 族 severity 缺口 (R0 仅测 lens1 且为 brightness-first). 目标 hf_lf 高于 gaussian2 模拟 (diff=+0.144, 目标更锐) 且 gm=0.507 低于 gaussian1 稳态, 匹配 disk radius=3 (lens2) 的 MTF; 确定性核若正确应 >40dB"
+      },
+      "test_result": {
+        "psnr_rgb": 25.15,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:2,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-T4: 信号重释—R0 仅测 brightness-first 的 motion (21.9/21.5dB, CI 9/10), 而最优顺序指纹指向 blur-first, motion 在该顺序下从未测试; full_analysis 的 FFT_anisotropy=0.00 是默认缺省值 (JSON signals 中无此字段), 不能据此排除运动模糊; motion 随机角度使确定性 PSNR 不可能, 单次抽样对比 R0 glass 抽样 (26.35)"
+      },
+      "test_result": {
+        "psnr_rgb": 21.53,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-T5: 信号重释—最后一个确定性顺序缺口: R0 只测过 brightness-first 的 lens1 (25.43dB), 若真值是 lens1+blur-first 则此前测试必然失配; 目标 hf_lf 介于 lens2 与 gaussian1 之间, radius=2 (lens1) 是唯一未在 blur-first 下排除的确定性候选; 若正确应 >40dB"
+      },
+      "test_result": {
+        "psnr_rgb": 25.3,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-S0: 5对 support 复核 (pair0, 新 glass shuffle 抽样) — 最终候选与 R0 相同 (NO_CHANGE 路径); 确定性核已在 T1-T5 全部排除 (PSNR 22.6-25.4 <<40), 剩余随机核中 glass 在 R0 5对 PSNR 最优 (20.7-35.4)"
+      },
+      "test_result": {
+        "psnr_rgb": 26.34,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-S1: 5对 support 复核 (pair1) — NO_CHANGE 路径最终管线, 新 glass 抽样"
+      },
+      "test_result": {
+        "psnr_rgb": 35.44,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-S2: 5对 support 复核 (pair2) — NO_CHANGE 路径最终管线, 新 glass 抽样"
+      },
+      "test_result": {
+        "psnr_rgb": 25.25,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-S3: 5对 support 复核 (pair3) — NO_CHANGE 路径最终管线, 新 glass 抽样"
+      },
+      "test_result": {
+        "psnr_rgb": 20.7,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "thinking": "R1-S4: 5对 support 复核 (pair4) — NO_CHANGE 路径最终管线, 新 glass 抽样"
+      },
+      "test_result": {
+        "psnr_rgb": 29.65,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+      "psnr_rgb": 35.53,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 35.44,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 35.41,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.65,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 32
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 29.64,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+      "psnr_rgb": 26.46,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.35,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.34,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "blur_glass:2,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 26.07,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_lens:1",
+      "psnr_rgb": 25.43,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_gaussian:1",
+      "psnr_rgb": 25.42,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "blur_gaussian:2,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.35,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+      "psnr_rgb": 25.33,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.3,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.26,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.25,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.25,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 30
+    },
+    {
+      "pipeline": "blur_lens:2,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 25.15,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:1",
+      "psnr_rgb": 23.94,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:2,blur_gaussian:2",
+      "psnr_rgb": 23.75,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,blur_gaussian:1",
+      "psnr_rgb": 22.88,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 22.57,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:1",
+      "psnr_rgb": 21.93,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:2",
+      "psnr_rgb": 21.9,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 21.53,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_motion:2",
+      "psnr_rgb": 21.49,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 20.88,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+      "psnr_rgb": 20.87,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 20.7,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 20.7,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+      "psnr_rgb": 20.42,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:2",
+      "psnr_rgb": 14.91,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    }
+  ],
+  "noise_6step_check": {
+    "source": "peeled_noise_check on pair0 with pipeline blur_gaussian:1,brightness_darken_shfit_RGB:3 (pair0 peeled residual)",
+    "extreme_pct": 62.41,
+    "vm_slope": 3.4666,
+    "var_slope": 0.104,
+    "spatial_corr": 0.9398,
+    "rgb_ratio": 1.1781,
+    "cross_ch_corr": 0.9599,
+    "noise_prior_sigma": 1.48,
+    "diagnosis": "NO_NOISE: noise_prior sigma=1.48<2 (5对原始估计 0.37-2.97, 均为blur衰减下界). extreme_pct=62.41% 为已知 blur 残差假阳性模式 (残差 std=13.9 为结构性 blur 失配, 非稀疏脉冲). var_slope<1 排除 Poisson; rgb_ratio 1.18 无 YCrCb 证据. 最终管线不含 noise 步."
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_glass",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "brightness_darken_shfit_RGB",
+        "severity": 3,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "tier": 3,
+    "rationale": "1) 全局步: brightness_darken_shfit_RGB:3 (0.2*255=51) — 5对 mean_shift/裁剪指纹/unique_G 一致: 暗图对 mean_shift 随固有暗像素比例减小(pair0 -50.8/裁剪2.1%; pair1 -31.4/57.8%; pair2 -43.4/40%; pair3 -46.7/19.7%; pair4 -18.5/84%), 模拟裁剪比例误差0-2%. 2) 模糊步: 确定性核(gaussian/lens)若正确应重现>40dB, 实测25.4dB → 排除; glass 随机shuffle/motion随机角度可解释PSNR上限; glass1 在pair0 PSNR最高(26.35-26.46 vs motion 21.5-21.9), hf_lf/zero_crossing 匹配1%. 3) 顺序: blur→brightness (裁剪指纹 pair0 误差5% vs 反序47%; pair3 2% vs 反序32%). 4) 无JPEG(bb 0.994-1.007<1.05), 无noise(peeled sigma 1.48), 无contrast(方差下降由模糊+裁剪解释). UNCERTAIN 根因: glass shuffle 随机种子不可复现, 无法达到 PSNR>40 确证; 训练后由GT PSNR仲裁.",
+    "support_verification": {
+      "pair0": {
+        "psnr": 26.35,
+        "ci": "8/10"
+      },
+      "pair1": {
+        "psnr": 35.41,
+        "ci": "9/10"
+      },
+      "pair2": {
+        "psnr": 25.25,
+        "ci": "8/10"
+      },
+      "pair3": {
+        "psnr": 20.7,
+        "ci": "7/10"
+      },
+      "pair4": {
+        "psnr": 29.64,
+        "ci": "10/10"
+      }
+    },
+    "alternatives": [
+      {
+        "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3",
+        "psnr_pair0": 21.93,
+        "ci": "9/10",
+        "function_family": "blur_motion"
+      },
+      {
+        "pipeline": "blur_gaussian:1,brightness_darken_shfit_RGB:3",
+        "psnr_pair0": 25.26,
+        "ci": "6/10",
+        "function_family": "blur_gaussian"
+      },
+      {
+        "pipeline": "brightness_darken_shfit_RGB:3,blur_glass:1",
+        "psnr_pair0": 26.46,
+        "ci": "6/10",
+        "function_family": "blur_glass (order swap)"
+      }
+    ]
+  },
+  "reflection_R1": {
+    "trigger": "R0 verdict=UNCERTAIN, support_psnr(R0 模型 GT 评估)=20.92 dB",
+    "mode": "PSNR (sigma=0.74 < 2; 最终含 glass 随机 shuffle, 像素级复现不可能)",
+    "signal_reinterpretation": [
+      {
+        "signal": "mean_shift=-50.8 + variance_ratio=0.8269 + clipped_fraction=0.0208",
+        "value": "加性 -51 与 RGB shift sev3 (0.2*255) 精确吻合; 方差下降可由暗部裁剪解释",
+        "interpretation": "维持 brightness_darken_shfit_RGB:3; 乘性 HSV/gamma 暗化同幅度 (-51) 时方差比应 ~0.3-0.5, 与观测 0.8269 不符; residual_intensity_corr=0.3799/gamma_suspect 被方差检验否定 (R0 gamma_HSV:2 实测仅 14.91 dB)",
+        "action": "保留 RGB:3, 不换 HSV/gamma"
+      },
+      {
+        "signal": "R0 从未单独测试 brightness_RGB:3 (只测过 sev2=20.88)",
+        "value": "R1-T1 brightness-only pair0 = 22.57 dB; hf_lf diff=-0.110 (目标更钝), impulse_pct_zero diff=-1.209pp (目标裁剪更少)",
+        "interpretation": "blur 步骤真实存在且先于 shift; brightness-only 不是真解",
+        "action": "保留 blur 步骤 (blur-first)"
+      },
+      {
+        "signal": "gm_ratio=0.5068 + spectral_slope_ratio=1.0714 (低于 1.08 阈值, run_full_analysis 判 BLUR_UNLIKELY)",
+        "value": "R0 确定性核排除只覆盖 sev1; 补测 gaussian2=25.35, lens2=25.15, lens1-blur-first=25.30 (gaussian1 两顺序 25.26/25.42 已知)",
+        "interpretation": "确定性核正确时应像素级复现 >40 dB; 22.6-25.4 dB 全部远低于阈值 → gaussian/lens 全族排除; 目标 hf_lf 高于 gaussian2 (diff=+0.144) 也排除更强平滑",
+        "action": "确定性模糊族整体排除"
+      },
+      {
+        "signal": "glass shuffle (shift=1, iteration=1, np.random 局部交换) 与 motion (np.random 角度) 均为随机核",
+        "value": "glass 5对抽样 20.7-35.4 dB (R0/R1 复现均 ~27.5); motion blur-first 21.53 dB (CI 9/10, hf_lf 2%, zero_crossing 9%, overshoot 1%)",
+        "interpretation": "motion 统计兼容 (blur-first 顺序 R0 从未测过), 但 PSNR 不达 +2 dB; FFT anisotropy 在 R1 JSON signals 中缺省 (打印的 0.00 为默认值), 不能硬排除; 按度量纪律 CI 不能替代 PSNR 选函数",
+        "action": "glass 保留为主候选, motion 保留为跨族备份"
+      },
+      {
+        "signal": "unique_G=202 (ratio 0.789) + dct_zero_ratio=0.5135 + block_boundary=0.9944",
+        "value": "JPEG sev1 即 quality=25 (x_distortion/compression.py), 必然显著抬高 block_boundary 并大幅降低 unique_G",
+        "interpretation": "compression 排除; unique_G 轻度下降由 blur 平滑+暗化+uint8 舍入解释",
+        "action": "不测试 JPEG 候选 (节省预算)"
+      },
+      {
+        "signal": "noise_prior sigma=0.74 (R1 重跑) / peeled sigma=1.24 < 2; peeled §B: extreme_pct=63.22%, vm_slope=3.8088, var_slope=-0.0226, spatial_corr=0.9039, rgb_ratio=1.1867, cross_ch_corr=0.9599",
+        "value": "extreme_pct 高值为 blur 残差已知假阳性模式 (SKILL reflection_triggers: extreme_pct>50% + sigma<5); var_slope<1 排除 Poisson, rgb_ratio<1.4 无 YCrCb 证据",
+        "interpretation": "NO_NOISE",
+        "action": "管线不含 noise 步"
+      }
+    ],
+    "candidates": [
+      {"id": "T1", "pipeline": "brightness_darken_shfit_RGB:3", "pair0_psnr": 22.57, "ci": "7/10", "result": "REJECT"},
+      {"id": "T2", "pipeline": "blur_gaussian:2,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.35, "ci": "7/10", "result": "REJECT"},
+      {"id": "T3", "pipeline": "blur_lens:2,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.15, "ci": "8/10", "result": "REJECT"},
+      {"id": "T4", "pipeline": "blur_motion:1,brightness_darken_shfit_RGB:3", "pair0_psnr": 21.53, "ci": "9/10", "result": "KEEP_AS_ALTERNATIVE"},
+      {"id": "T5", "pipeline": "blur_lens:1,brightness_darken_shfit_RGB:3", "pair0_psnr": 25.3, "ci": "8/10", "result": "REJECT"},
+      {"id": "S0-S4", "pipeline": "blur_glass:1,brightness_darken_shfit_RGB:3", "support_psnr": [26.34, 35.44, 25.25, 20.7, 29.65], "result": "FINAL (NO_CHANGE)"}
+    ],
+    "noise_6step_check_R1": {
+      "source": "peeled_noise_check.py pair0, pipeline blur_glass:1,brightness_darken_shfit_RGB:3",
+      "extreme_pct": 63.22,
+      "vm_slope": 3.8088,
+      "var_slope": -0.0226,
+      "spatial_corr": 0.9039,
+      "rgb_ratio": 1.1867,
+      "cross_ch_corr": 0.9599,
+      "noise_prior_sigma": 1.24,
+      "diagnosis": "NO_NOISE: sigma<2; extreme_pct/vm_slope 为 blur 残差假阳性 (residual std=12.3 结构性失配); var_slope<1 排除 Poisson; rgb_ratio 1.19 无 YCrCb 证据"
+    },
+    "support_validation_R1": {
+      "pair0": {"psnr": 26.34, "ci": "8/10"},
+      "pair1": {"psnr": 35.44, "ci": "9/10"},
+      "pair2": {"psnr": 25.25, "ci": "8/10"},
+      "pair3": {"psnr": 20.7, "ci": "7/10"},
+      "pair4": {"psnr": 29.65, "ci": "10/10"},
+      "mean": 27.48,
+      "r0_mean": 27.47
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "blur_glass", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "brightness_darken_shfit_RGB", "severity": 3, "verdict": "UNCERTAIN"}
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "确定性 gaussian/lens 全族 (sev1/2, 两顺序) 22.6-25.4 dB << 40, brightness-only 22.57 均排除; 剩余随机核中 glass 5对复现均值 27.48 ≈ R0 27.47, motion 最好仅 21.53-21.93. 无候选满足 >40 dB 或 +2 dB → 维持 R0. UNCERTAIN 无法经仿真消除 (随机 shuffle/角度不可复现), 交训练后 GT PSNR 仲裁."
+    },
+    "budget": {"candidates": 5, "test_candidate_calls": 10, "max_allowed_calls": 15}
+  }
+}

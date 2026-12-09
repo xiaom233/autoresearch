@@ -1,0 +1,1227 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "NO_COMPRESSION: block_boundary=1.0022, unique_G_ratio=0.9915, dct_zero_ratio=0.2393",
+      "blur": "BLUR_UNLIKELY: gm_ratio=1.859, spectral_slope_ratio=0.9265, FFT_anisotropy=0.00, pca=0.0",
+      "noise": "GAUSSIAN_YCrCb suggested but sigma=1.11 very low; spatial_corr=0.927, cross_ch_corr=0.1716, residual_intensity_corr=0.1313",
+      "global": "BRIGHTNESS_darken + SATURATION_strengthen: mean_shift=-34.7, variance_ratio=1.2305, chroma_ratio=3.7356, clipped_fraction=0.0404, contrast_spread_ratio=0.9855"
+    },
+    "visual_observation": "degraded 图像整体变暗, 饱和色彩极强; 天空平坦区出现粉/绿色斑驳色块 (chroma 变异被放大的特征); 无 8x8 块边界",
+    "mode": "PSNR (sigma=1.1)；注: 所有确定性候选 PSNR<=20.4dB, 且 target 的 gm_ratio=1.86 与 residual 高频 sigma=1.11 物理矛盾 → 判定 clean 参考与生成源存在压缩不匹配 (reference mismatch), PSNR 上限受限, 最终以灰度统计量 (mean_shift/variance_ratio/clipped_fraction/block_boundary) 匹配为主判据",
+    "five_pair_survey": "5 对一致: block_boundary 0.997-1.002 (无 JPEG), noise_prior sigma 0.74-1.24 (无噪声), mean_shift -11.6~-53.1, clipped 4%~30%, variance_ratio 0.36~2.12, chroma_ratio 1.27~3.74; p3 (星轨) 有明确 blur 证据: glass_score=0.93, spectral_slope_ratio=1.33, gm_ratio=0.18"
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "noise_6step_check": {
+    "extreme_pct": 94.72,
+    "vm_slope": 0.837,
+    "var_slope": -1.0223,
+    "spatial_corr": 0.963,
+    "rgb_ratio": 2.2933,
+    "cross_ch_corr": 0.3418,
+    "channel_residual_stds": {
+      "R": 15.2,
+      "G": 29.1,
+      "B": 34.8
+    },
+    "noise_prior_sigma": 1.11,
+    "diagnosis": "NO_NOISE (sigma 1.11 < 2, 5 对全部 0.74-1.24)。identity-peel §B 数值完全被全局确定性结构污染: extreme_pct=94.7%>50% 且 sigma<5 → 按 SKILL 假阳性规则忽略 IMPULSE 判定; residual 通道 std R<G<B 与 HSV S 缩放 (max 通道 V 不变) 的特征一致, 非噪声指纹。"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "blur_glass",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "saturate_strengthen_HSV",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "1) saturate_strengthen_HSV:2 精确复现 pair0 灰度统计 (mean_shift -31.0 vs -34.7, variance_ratio 1.2311 vs 1.2305, clipped 0.0398 vs 0.0404), pair3 mean -10.4 vs -11.6; HSV S 缩放导致 min 通道降到 0, 是 '变暗+截断+保留唯一色值' 的唯一单一全局机制。2) blur_glass:1 (p3: glass_score=0.93, spectral 1.33, gm 0.18, var 0.36; pair0: block_boundary 1.12(clean)→1.00, zc密度 0.24→0.53) 补充解释 block_boundary 塌缩、细结构破坏与 p3 方差下降 (glass1+HSV2 后 p3 var 0.49 vs 0.36, mean -11.3 vs -11.6, clip 0.36 vs 0.30)。3) 物理顺序 blur(1) → global(2)。PSNR 被 reference mismatch 限制在 20.4dB 以下, 无法 ≥40 确认; 按协议标记 UNCERTAIN, 由训练 PSNR 仲裁。",
+    "alternatives": [
+      {
+        "pipeline": [
+          {
+            "function": "saturate_strengthen_HSV",
+            "severity": 2
+          }
+        ],
+        "psnr": 19.91,
+        "family": "global-only",
+        "reason": "灰度统计精确匹配 (var/clip/mean), 但 block_boundary 与 mottling 未解释"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "blur_gaussian",
+            "severity": 2
+          },
+          {
+            "function": "saturate_strengthen_HSV",
+            "severity": 2
+          }
+        ],
+        "psnr": null,
+        "family": "deterministic-blur",
+        "reason": "若随机 glass 不成立, 用确定性高斯模糊替代 (σ=2 可解释 block 塌缩与 p3 平滑)"
+      },
+      {
+        "pipeline": [
+          {
+            "function": "brightness_darken_gamma_RGB",
+            "severity": 3
+          }
+        ],
+        "psnr": 18.14,
+        "family": "brightness-gamma",
+        "reason": "灰度统计匹配 (mean -34.1 vs -34.7, var 1.154 vs 1.2305, clip 2.5%), 无 chroma 增强, 跨族备份"
+      }
+    ]
+  },
+  "support_verification": {
+    "p0": "blur_glass:1+HSV:2 PSNR=20.42 CI=7/10; mean -31.7 vs -34.7, var 1.221 vs 1.2305, clip 0.0403 vs 0.0404, block 0.9964 vs 1.0022",
+    "p1": "peeled residual std=17.8, sigma=2.72 (final pipeline 在彩色废墟图上残差最低)",
+    "p2": "peeled residual std=19.0, sigma=2.47",
+    "p3": "test_candidate PSNR=18.83 CI=6/10; mean -11.3 vs -11.6, var 0.492 vs 0.362, clip 0.356 vs 0.303, spectral 1.11 vs 1.33, chroma 1.68 vs 1.27",
+    "p4": "peeled residual std=16.7, sigma=2.22"
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:5",
+        "thinking": "R1: chroma_ratio=3.7356 (sky mottling suggests amplified chroma), mean_shift may come from HSV S->RGB side effect. Test strongest saturation alone first."
+      },
+      "test_result": {
+        "psnr_rgb": 7.23,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2",
+        "thinking": "R1: HSV:5 too extreme (PSNR 7.2). chroma_ratio=3.74 suggests ~6x HSV scale => sev2. Test saturation alone at sev2."
+      },
+      "test_result": {
+        "psnr_rgb": 19.91,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:2,saturate_strengthen_HSV:2",
+        "thinking": "R1: full_analysis recommends brightness_darken_sev2 (mean_shift=-34.7) + saturation. Combine with HSV:2 (best so far 19.9dB)."
+      },
+      "test_result": {
+        "psnr_rgb": 14.7,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:3",
+        "thinking": "R1: chroma_ratio=3.74 matches YCrCb chroma scale c=5 with clipping (sev3); YCrCb scaling preserves luma so sigma stays low. Test YCrCb saturation alone."
+      },
+      "test_result": {
+        "psnr_rgb": 15.8,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:2",
+        "thinking": "R1: isolate brightness step. Test darken HSV2 alone to measure its PSNR contribution vs saturation."
+      },
+      "test_result": {
+        "psnr_rgb": 17.0,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_HSV:2",
+        "thinking": "R2: RGB additive shift (-0.15*255=-38) preserves variance (target var_ratio=1.23 needs sat to add variance); HSV V-shift over-darkens (-73.7). Test RGB darken then HSV sat sev2."
+      },
+      "test_result": {
+        "psnr_rgb": 15.43,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_stretch:1",
+        "thinking": "R2: visual darkening+deep color+amplified chroma blobs matches per-channel S-curve stretch. spread_ratio=0.986 but nonlinear stretch can keep p5-p95 spread while raising zc density and chroma ratio (3.74). Test c=2.0 sev1."
+      },
+      "test_result": {
+        "psnr_rgb": 13.09,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_stretch:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:1",
+        "thinking": "R2: single global step (generator allows 1 category only). Scan HSV sat severity: sev1 c=3 gives chroma_ratio target lower bound region; measure its global stats for calibration."
+      },
+      "test_result": {
+        "psnr_rgb": 17.35,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:1",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2",
+        "thinking": "R2: re-measure HSV sev2 (c=6) global stats quantitatively to compare mean_shift=-34.7, var_ratio=1.23, chroma_ratio=3.74."
+      },
+      "test_result": {
+        "psnr_rgb": 19.91,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "contrast_strengthen_scale:5",
+        "thinking": "R3: chroma_ratio=3.74 fits contrast scale c=4.0 (chroma diffs scale x4); clip-induced asymmetry can explain mean_shift=-34.7; test sev5."
+      },
+      "test_result": {
+        "psnr_rgb": 10.82,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "contrast_strengthen_scale:5",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:3",
+        "thinking": "R3: measure HSV sev3 c=12 stats; chroma may reach 3.74 while mean shift plateaus at S-clipping."
+      },
+      "test_result": {
+        "psnr_rgb": 14.12,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_YCrCb:3",
+        "thinking": "R3: two-global hypothesis: gamma darken (content-dependent var/clip/unique loss) + YCrCb chroma x5 (direct chroma_ratio~3.7, luma-preserving). Test gamma RGB sev2 then YCrCb sat sev3."
+      },
+      "test_result": {
+        "psnr_rgb": 18.24,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:4",
+        "thinking": "R3: gamma2+YCrCb3 gave mean -26 var 1.63 chroma 2.37; target mean -34.7 var 1.23 chroma 3.74. Increase gamma to sev3 and YCrCb c=8 (sev4)."
+      },
+      "test_result": {
+        "psnr_rgb": 15.22,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:3",
+        "thinking": "R3: additive RGB -38.25 explains clip pattern across pairs (bright p0 4%, dark others 25-30%) and unique_G merging. YCrCb sat adds chroma without mean shift."
+      },
+      "test_result": {
+        "psnr_rgb": 19.59,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:4",
+        "thinking": "R3: shift2+YCrCb3 matched mean/clip/var but chroma 2.47 (need 3.74) and gm 0.90 (need 1.86). Raise YCrCb c to 8 (sev4)."
+      },
+      "test_result": {
+        "psnr_rgb": 18.15,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:4",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_YCrCb:3,brightness_darken_shfit_RGB:2",
+        "thinking": "R3: additive shift preserves chroma differences; apply YCrCb c=5 saturation FIRST on full range, then -38.25 shift. Expect chroma ~4+, mean -34.7, var ~1.2, clip ~4%."
+      },
+      "test_result": {
+        "psnr_rgb": 19.82,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_YCrCb:3,brightness_darken_shfit_RGB:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_HSV:2",
+        "thinking": "R4: gamma per-channel explains gm=1.86 (slope>1 in bright), clip/unique pattern; HSV sat explains neon chroma (white S=0 streaks in p3 get fringes amplified). Test gamma2 then HSV sat2."
+      },
+      "test_result": {
+        "psnr_rgb": 14.88,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "compression_jpeg:1,saturate_strengthen_HSV:2",
+        "thinking": "R4: target mottling is hue-varying (pink/green), beyond smooth-clean amplification. JPEG q25 chroma noise amplified by HSV sat; saturation G-clipping masks 8x8 blocks (explains block_boundary 1.002). Test jpeg1 then HSV sat2."
+      },
+      "test_result": {
+        "psnr_rgb": 19.61,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "compression_jpeg:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "thinking": "R4: per-channel gamma fits residual channel order R<G<B (headroom), unique preserved, gm=1.86 (slope~2), p3 dark-crush var 0.36/clip 30%, rainbow streak chroma amp. Test gamma sev3 (gamma=2.1) alone."
+      },
+      "test_result": {
+        "psnr_rgb": 18.14,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+        "thinking": "R5: gamma3 alone nailed mean -34.1 var 1.154 clip 2.5%; needs chroma 0.93->3.74 and gm 1.0->1.86. YCrCb c=5 preserves Y (gray stats), boosts chroma and RGB-mean mottle (gm). Test gamma3+YCbCr3."
+      },
+      "test_result": {
+        "psnr_rgb": 17.62,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2,saturate_strengthen_YCrCb:3",
+        "thinking": "R5: target needs chroma 3.74 with mean -34.7. HSV sat2 (mean -31, chroma 1.94) then YCrCb sat3 (Y-preserving, chroma x~2.5 more) could reach 3.7 without extra mean shift."
+      },
+      "test_result": {
+        "psnr_rgb": 10.4,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:2,saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "saturate_strengthen_HSV:2",
+        "thinking": "Support p3 check: dark star-trail image. HSV sat2 alone should give var_ratio~1; target var_ratio=0.36 would disprove saturation-only hypothesis."
+      },
+      "test_result": {
+        "psnr_rgb": 14.84,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+        "thinking": "Support p3 check: gamma_RGB:3 crushes dark sky -> var 0.36, clip 30%, unique_G 144; YCrCb sat adds streak chroma. Verify on dark pair."
+      },
+      "test_result": {
+        "psnr_rgb": 14.14,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "thinking": "R5: p3 requires blur (gm 0.18, var 0.36, spectral 1.33, glass_score 0.93); blur_glass shuffle also explains block 1.0 + zc 0.53 + unique preservation. Saturation explains mean shift/neon. Test glass1+HSV sat2 on p0."
+      },
+      "test_result": {
+        "psnr_rgb": 20.42,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "thinking": "Support p3 final check: glass1 shuffle + HSV sat2 should reproduce var 0.36, gm 0.18, spectral 1.33, mean -11.6, chroma 1.27 on dark star-trail image."
+      },
+      "test_result": {
+        "psnr_rgb": 18.83,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "thinking": "R1 baseline p1: R0 pipeline (glass1+HSV2) 5-pair 均值基线; R0 仅有 p0=20.42/p3=18.83; HSV2 由 p0 variance_ratio=1.2305/clip=0.0404 精确匹配触发 (R0 alt stats)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.02,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "thinking": "R1 baseline p2: R0 pipeline (glass1+HSV2) 5-pair 均值基线; R0 仅有 p0=20.42/p3=18.83; HSV2 由 p0 variance_ratio=1.2305/clip=0.0404 精确匹配触发 (R0 alt stats)"
+      },
+      "test_result": {
+        "psnr_rgb": 22.47,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 28,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "thinking": "R1 baseline p4: R0 pipeline (glass1+HSV2) 5-pair 均值基线; R0 仅有 p0=20.42/p3=18.83; HSV2 由 p0 variance_ratio=1.2305/clip=0.0404 精确匹配触发 (R0 alt stats)"
+      },
+      "test_result": {
+        "psnr_rgb": 23.66,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 29,
+      "hypothesis": {
+        "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+        "thinking": "R1-C1 p0: SKILL 强制 severity 扫描 — p3(full_analysis) gm_ratio=0.1825 (<0.35→sev5 估计) + spectral_slope_ratio=1.3345(阈值1.08) 指向强 blur; R0 仅测 glass sev1 (blur.py [sigma,shift,iter]=[0.7,1,1]≈近 no-op), 未做 severity 扫描; glass:2=[0.9,2,1] 检验 p3 增益与 p0 是否保持"
+      },
+      "test_result": {
+        "psnr_rgb": 20.59,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 30,
+      "hypothesis": {
+        "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+        "thinking": "R1-C1 p3: SKILL 强制 severity 扫描 — p3(full_analysis) gm_ratio=0.1825 (<0.35→sev5 估计) + spectral_slope_ratio=1.3345(阈值1.08) 指向强 blur; R0 仅测 glass sev1 (blur.py [sigma,shift,iter]=[0.7,1,1]≈近 no-op), 未做 severity 扫描; glass:2=[0.9,2,1] 检验 p3 增益与 p0 是否保持"
+      },
+      "test_result": {
+        "psnr_rgb": 21.17,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 31,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+        "thinking": "R1-C2 p0: 跨族排除 — p3 glass_score=0.9326 是校准玻璃区间(0.19-0.41)上限的 2.3 倍, 且 glass_score 在 target 灰度域计算, 饱和 clip 硬边会抬高 Laplacian 方差(FP_blur_risk); 用确定性 blur_gaussian:2 (sigma=2, 参数确定) 检验是否比 glass 更拟合 (确定性候选若能匹配应显著跳升)"
+      },
+      "test_result": {
+        "psnr_rgb": 20.77,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 32,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+        "thinking": "R1-C2 p3: 跨族排除 — p3 glass_score=0.9326 是校准玻璃区间(0.19-0.41)上限的 2.3 倍, 且 glass_score 在 target 灰度域计算, 饱和 clip 硬边会抬高 Laplacian 方差(FP_blur_risk); 用确定性 blur_gaussian:2 (sigma=2, 参数确定) 检验是否比 glass 更拟合 (确定性候选若能匹配应显著跳升)"
+      },
+      "test_result": {
+        "psnr_rgb": 24.04,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 33,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "thinking": "R1-C3 p0: SKILL severity 扫描(gaussian 族, sev2→sev3) — p3 gaussian:2=24.04dB 已 +5.2 vs R0, 但 p3 gm_ratio=0.1825 表明目标模糊可能更强; gaussian:3 (sigma=3) 检验是否进一步拟合, p0 监控是否过模糊"
+      },
+      "test_result": {
+        "psnr_rgb": 20.86,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 34,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "thinking": "R1-C3 p3: SKILL severity 扫描(gaussian 族, sev2→sev3) — p3 gaussian:2=24.04dB 已 +5.2 vs R0, 但 p3 gm_ratio=0.1825 表明目标模糊可能更强; gaussian:3 (sigma=3) 检验是否进一步拟合, p0 监控是否过模糊"
+      },
+      "test_result": {
+        "psnr_rgb": 25.97,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 35,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+        "thinking": "R1-C4 p0: SKILL severity 扫描续 — p3 随 gaussian sev 单调上升 (glass1 18.83→gauss2 24.04→gauss3 25.97, +1.93/步), p3 gm_ratio=0.1825 曾估 sev5; 检验 gaussian:4 (sigma=4) 是否继续拟合或已过峰, p0 同步监控"
+      },
+      "test_result": {
+        "psnr_rgb": 20.8,
+        "ci_pass": "6/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 36,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+        "thinking": "R1-C4 p3: SKILL severity 扫描续 — p3 随 gaussian sev 单调上升 (glass1 18.83→gauss2 24.04→gauss3 25.97, +1.93/步), p3 gm_ratio=0.1825 曾估 sev5; 检验 gaussian:4 (sigma=4) 是否继续拟合或已过峰, p0 同步监控"
+      },
+      "test_result": {
+        "psnr_rgb": 24.45,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 37,
+      "hypothesis": {
+        "pipeline": "blur_lens:3,saturate_strengthen_HSV:2",
+        "thinking": "R1-C5 p3: 跨族 lens 仲裁 — SKILL 明确 gaussian<->lens MTF 不可区分, 需 PSNR 仲裁; gaussian:3 p3=25.97dB 已过峰(gauss4 回落24.45); 检验 lens:3 (disk radius=4) 是否优于 gaussian:3"
+      },
+      "test_result": {
+        "psnr_rgb": 24.71,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_lens:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 38,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "thinking": "R1 final p1: 5-pair support 验证 — 胜者 blur_gaussian:3+HSV2; p3(gm_ratio=0.1825/spectral=1.3345) 已测 gauss sev2/3/4 峰值 sev3=25.97dB, p0=20.86 无回退; 补齐 p1/p2/p4 计算 5-pair 均值"
+      },
+      "test_result": {
+        "psnr_rgb": 23.63,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 39,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "thinking": "R1 final p2: 5-pair support 验证 — 胜者 blur_gaussian:3+HSV2; p3(gm_ratio=0.1825/spectral=1.3345) 已测 gauss sev2/3/4 峰值 sev3=25.97dB, p0=20.86 无回退; 补齐 p1/p2/p4 计算 5-pair 均值"
+      },
+      "test_result": {
+        "psnr_rgb": 23.23,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 40,
+      "hypothesis": {
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "thinking": "R1 final p4: 5-pair support 验证 — 胜者 blur_gaussian:3+HSV2; p3(gm_ratio=0.1825/spectral=1.3345) 已测 gauss sev2/3/4 峰值 sev3=25.97dB, p0=20.86 无回退; 补齐 p1/p2/p4 计算 5-pair 均值"
+      },
+      "test_result": {
+        "psnr_rgb": 24.39,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 25.97,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 34
+    },
+    {
+      "pipeline": "blur_lens:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 24.71,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 37
+    },
+    {
+      "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+      "psnr_rgb": 24.45,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 36
+    },
+    {
+      "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 24.39,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 40
+    },
+    {
+      "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 24.04,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 32
+    },
+    {
+      "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 23.66,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 28
+    },
+    {
+      "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 23.63,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 38
+    },
+    {
+      "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 23.23,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 39
+    },
+    {
+      "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 23.02,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 26
+    },
+    {
+      "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 22.47,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 27
+    },
+    {
+      "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 21.17,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 30
+    },
+    {
+      "pipeline": "blur_gaussian:3,saturate_strengthen_HSV:2",
+      "psnr_rgb": 20.86,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 33
+    },
+    {
+      "pipeline": "blur_gaussian:4,saturate_strengthen_HSV:2",
+      "psnr_rgb": 20.8,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 35
+    },
+    {
+      "pipeline": "blur_gaussian:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 20.77,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 31
+    },
+    {
+      "pipeline": "blur_glass:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 20.59,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 29
+    },
+    {
+      "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 20.42,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 24
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:2",
+      "psnr_rgb": 19.91,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:2",
+      "psnr_rgb": 19.91,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:3,brightness_darken_shfit_RGB:2",
+      "psnr_rgb": 19.82,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 16
+    },
+    {
+      "pipeline": "compression_jpeg:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 19.61,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 18
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 19.59,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "blur_glass:1,saturate_strengthen_HSV:2",
+      "psnr_rgb": 18.83,
+      "ci_pass": "6/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 25
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 18.24,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_YCrCb:4",
+      "psnr_rgb": 18.15,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 15
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3",
+      "psnr_rgb": 18.14,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 19
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 17.62,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:1",
+      "psnr_rgb": 17.35,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:2",
+      "psnr_rgb": 17.0,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 15.8,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 4
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 15.43,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:4",
+      "psnr_rgb": 15.22,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 14.88,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 17
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:2",
+      "psnr_rgb": 14.84,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:2,saturate_strengthen_HSV:2",
+      "psnr_rgb": 14.7,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:3,saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 14.14,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:3",
+      "psnr_rgb": 14.12,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "contrast_strengthen_stretch:1",
+      "psnr_rgb": 13.09,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "contrast_strengthen_scale:5",
+      "psnr_rgb": 10.82,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:2,saturate_strengthen_YCrCb:3",
+      "psnr_rgb": 10.4,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "saturate_strengthen_HSV:5",
+      "psnr_rgb": 7.23,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    }
+  ],
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 22.22 dB)",
+    "signal_reexamination": [
+      {
+        "signal": "gm_ratio (p3=0.1825; p0=1.859)",
+        "r0_interpretation": "p0 gm=1.859 -> BLUR_UNLIKELY; p3 gm=0.1825 -> estimated_severity=5 但最终选 glass:1",
+        "r1_reinterpretation": "p0 的 gm 被饱和硬边抬高 (p0 对 blur 严重度不敏感: glass1/gauss2/gauss3 PSNR 20.42/20.77/20.86), 唯一可靠 blur 证据来自 p3; R0 采用 sev=5 估计却未做 SKILL 强制的 severity 扫描, sev1=[sigma,shift,iter]=[0.7,1,1] 近似 no-op",
+        "evidence": "p3 剂量响应 glass1 18.83 -> glass2 21.17 -> gaussian2 24.04 -> gaussian3 25.97 -> gaussian4 24.45"
+      },
+      {
+        "signal": "glass_score (p3=0.9326)",
+        "r0_interpretation": "glass_score>0.25 -> blur_glass 子类",
+        "r1_reinterpretation": "0.9326 是校准玻璃区间 (0.19-0.41) 上限的 2.3 倍; 指标在 target 灰度域计算, 饱和 clip 硬边抬高 Laplacian 方差 -> 子类假阳性风险; 跨族 PSNR 仲裁支持确定性 gaussian",
+        "evidence": "p3: gaussian3 25.97 > lens3 24.71 > glass2 21.17; 且 glass 含随机 pixel-shuffle, 目标单次抽样 vs 再模拟随机失配限制 PSNR 上限"
+      },
+      {
+        "signal": "spectral_slope_ratio (p3=1.3345, 阈值 1.08)",
+        "r0_interpretation": "用于触发 glass, 未用于 severity",
+        "r1_reinterpretation": "确认 p3 存在真实 blur; 结合 gaussian sev 扫描峰值 (sev3) 定位强度",
+        "evidence": "target slope -0.8226 vs clean -0.6165"
+      },
+      {
+        "signal": "variance_ratio/clipped_fraction/mean_shift (p0)",
+        "r0_interpretation": "saturate_strengthen_HSV:2 机制匹配",
+        "r1_reinterpretation": "维持: HSV2 模拟 var_ratio=1.2311/clip=0.0398 vs target 1.2305/0.0404, mean -31.0 vs -34.7; gamma 无法产生 chroma_ratio>1, brightness 会压低 chroma",
+        "evidence": "R0 round2/9/17/19 记录"
+      },
+      {
+        "signal": "saturation_chroma_ratio (p0=3.7356)",
+        "r0_interpretation": "未纳入最终判据",
+        "r1_reinterpretation": "未解决: HSV2 模拟约 1.94 (R0 round21), 色度强度低配; 但 YCrCb 路线 R0 已测 15.8-19.82 dB 全劣于 HSV2",
+        "evidence": "R0 iterations 4/12-16/20/21"
+      },
+      {
+        "signal": "residual_intensity_corr (0.13/0.20/0.66/0.93/0.81) + gamma_suspect",
+        "r0_interpretation": "曾疑 gamma",
+        "r1_reinterpretation": "重释为 HSV S 放大残差-亮度耦合 (亮像素 min 通道跌落大, 暗图仅亮结构有残差 -> corr 0.93); gamma 单测 p0 14.88-18.24 dB 且 chroma_ratio 不可能 >1",
+        "evidence": "R0 iterations 17/19/20"
+      },
+      {
+        "signal": "noise/compression",
+        "r0_interpretation": "NO_NOISE / 无 JPEG",
+        "r1_reinterpretation": "维持; peeled_noise_check(R0管线): residual std 24.1, 通道 std R12.8/G26.6/B27.9 (G/B 失配 -> 饱和重映射), noise_prior=1.73<2; §B extreme_pct=63.56% 命中已知假阳性 (>50% 且 sigma<5); block_boundary 0.9968-1.0022 (0% FP)",
+        "evidence": "本次 full_analysis_R1 (仅 residual_intensity_corr 0.1313->0.1354 数值微差) + peeled_noise_check 输出"
+      },
+      {
+        "signal": "平坦区 4-8px 粗粒 pink/green chroma 斑驳 (视觉)",
+        "r0_interpretation": "未讨论",
+        "r1_reinterpretation": "疑被 blur 平滑过的前置 chroma 噪声 (noise -> blur -> saturation 3 步假设); 纯 HSV2 对平滑 clean 仅产生像素级 rounding 斑驳; 15 次 test_candidate 预算耗尽无法以 --mode signal 验证, 留待 R2",
+        "evidence": "degraded_0 天空斑驳 vs gauss3+HSV2 模拟图平滑"
+      }
+    ],
+    "candidate_ranking": [
+      {
+        "rank": 1,
+        "pipeline": "blur_gaussian:3+saturate_strengthen_HSV:2",
+        "support_psnr": {
+          "p0": 20.86,
+          "p1": 23.63,
+          "p2": 23.23,
+          "p3": 25.97,
+          "p4": 24.39
+        },
+        "mean": 23.62
+      },
+      {
+        "rank": 2,
+        "pipeline": "blur_lens:3+saturate_strengthen_HSV:2",
+        "support_psnr": {
+          "p3": 24.71
+        },
+        "note": "仅 p3 仲裁; gaussian<->lens MTF 不可区分"
+      },
+      {
+        "rank": 3,
+        "pipeline": "blur_gaussian:4+saturate_strengthen_HSV:2",
+        "support_psnr": {
+          "p0": 20.8,
+          "p3": 24.45
+        },
+        "note": "过峰回落 -> 峰值 sev3"
+      },
+      {
+        "rank": 4,
+        "pipeline": "blur_gaussian:2+saturate_strengthen_HSV:2",
+        "support_psnr": {
+          "p0": 20.77,
+          "p3": 24.04
+        }
+      },
+      {
+        "rank": 5,
+        "pipeline": "blur_glass:2+saturate_strengthen_HSV:2",
+        "support_psnr": {
+          "p0": 20.59,
+          "p3": 21.17
+        }
+      },
+      {
+        "rank": 6,
+        "pipeline": "blur_glass:1+saturate_strengthen_HSV:2 (R0)",
+        "support_psnr": {
+          "p0": 20.42,
+          "p1": 23.02,
+          "p2": 22.47,
+          "p3": 18.83,
+          "p4": 23.66
+        },
+        "mean": 21.68
+      }
+    ],
+    "support_validation": {
+      "baseline_r0_5pair": {
+        "p0": 20.42,
+        "p1": 23.02,
+        "p2": 22.47,
+        "p3": 18.83,
+        "p4": 23.66,
+        "mean": 21.68,
+        "note": "p0/p3 为 R0 记录, p1/p2/p4 本轮实测"
+      },
+      "best_r1_5pair": {
+        "p0": 20.86,
+        "p1": 23.63,
+        "p2": 23.23,
+        "p3": 25.97,
+        "p4": 24.39,
+        "mean": 23.62
+      },
+      "delta_mean_db": 1.94,
+      "per_pair_delta_db": {
+        "p0": 0.44,
+        "p1": 0.61,
+        "p2": 0.76,
+        "p3": 7.14,
+        "p4": 0.73
+      },
+      "ci": {
+        "p0": "6/10",
+        "p1": "8/10",
+        "p2": "8/10",
+        "p3": "8/10",
+        "p4": "9/10"
+      }
+    },
+    "final_decision": {
+      "decision": "CHANGE",
+      "pipeline": [
+        {
+          "function": "blur_gaussian",
+          "severity": 3,
+          "verdict": "UNCERTAIN"
+        },
+        {
+          "function": "saturate_strengthen_HSV",
+          "severity": 2,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "overall_verdict": "UNCERTAIN",
+      "rationale": "blur 子类由污染的 glass_score 误判为 glass:1 且未扫描 severity; 改为确定性 gaussian:3 (p3 内部峰值剂量响应 +5 对全正增益), global 维持 HSV2 (p0 灰度统计精确匹配); 剩余不确定性为 saturation chroma_ratio 低配与疑前置 chroma 噪声"
+    },
+    "budget": {
+      "new_candidates": 5,
+      "test_candidate_calls": 15,
+      "run_full_analysis": 1,
+      "peeled_noise_check": 1
+    }
+  }
+}

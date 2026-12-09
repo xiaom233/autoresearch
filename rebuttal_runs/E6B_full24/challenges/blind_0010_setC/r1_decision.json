@@ -1,0 +1,88 @@
+{
+  "challenge_id": "blind_0010_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [
+    ["brightness_darken_gamma_RGB", 5],
+    ["blur_glass", 1],
+    ["saturate_weaken_YCrCb", 2]
+  ],
+  "r1_pipeline": [
+    ["brightness_darken_gamma_RGB", 5],
+    ["blur_glass", 1],
+    ["saturate_weaken_YCrCb", 2]
+  ],
+  "support_psnr_r0": 22.53,
+  "candidates_tested": [
+    {
+      "id": "N1_no_blur",
+      "pipeline": "brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+      "mode": "psnr",
+      "pair0_psnr": 33.34,
+      "pair0_ci": "7/10",
+      "result": "REJECT — 确定性 no-blur 仅 33.34 dB（<40），CI 7/10、overshoot_ratio -122% 不匹配 → 存在模糊/块状伪影，blur 非 gamma FP"
+    },
+    {
+      "id": "N2_gaussian1",
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "mode": "psnr",
+      "pair0_psnr": 35.58,
+      "support_psnr": [35.58, 25.24, 22.69, 31.48, 19.4],
+      "result": "BEST — 5 对全部验证；均值 26.88 vs R0 25.88（+1.00 dB），未达 +2 dB 门槛"
+    },
+    {
+      "id": "S1_gaussian1_hsv2",
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_HSV:2",
+      "mode": "psnr",
+      "pair0_psnr": 35.61,
+      "result": "饱和空间扫描 — 与 N2 不可区分（Δ0.03 dB），sat 空间维持 R0 结论"
+    },
+    {
+      "id": "N3_lens1",
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_lens:1,saturate_weaken_YCrCb:2",
+      "mode": "psnr",
+      "pair0_psnr": 35.51,
+      "result": "跨族扫描 — 与 gaussian1 不可区分（MTF 已知不可分），无增益"
+    },
+    {
+      "id": "N4_glass_first_order",
+      "pipeline": "blur_glass:1,brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+      "mode": "psnr",
+      "pair0_psnr": 34.85,
+      "pair0_ci": "10/10",
+      "result": "顺序扫描 — pair0 34.85 低于 gaussian1 35.58，order 效应 <1 dB 不足以 CHANGE"
+    },
+    {
+      "id": "S2_gamma4_scan",
+      "pipeline": "brightness_darken_gamma_RGB:4,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "mode": "psnr",
+      "pair1_psnr": 26.19,
+      "pair1_ci": "8/10",
+      "result": "gamma severity 扫描 — pair1 +0.95 dB 但 CI 10→8 下降，且 pair0 信号（mean -69.3/clip 0.200）强支持 gamma5 → 维持 gamma5"
+    }
+  ],
+  "test_candidate_calls": 11,
+  "best_validation": {
+    "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+    "support_psnr": [35.58, 25.24, 22.69, 31.48, 19.4],
+    "support_ci": ["9/10", "10/10", "9/10", "10/10", "10/10"],
+    "mean_support_psnr": 26.88,
+    "r0_support_psnr": [34.7, 24.83, 22.37, 28.25, 19.26],
+    "mean_support_psnr_r0": 25.88,
+    "per_pair_delta_db": [0.88, 0.41, 0.32, 3.23, 0.14],
+    "mean_delta_db": 1.0,
+    "max_psnr_db": 35.58,
+    "threshold": ">40 dB 或相对 R0 +2 dB",
+    "threshold_met": false,
+    "rng_control": "R0 glass 管线 pair3 重跑 = 28.24 dB（R0 记录 28.25 dB）→ x_distortion 模拟可复现（确定性），增益非抽样波动"
+  },
+  "signal_sources": [
+    "gm_ratio=0.2979 / spectral_slope_ratio=1.1402 优于（更温和于）所有 R0 已测模糊 sim（gaussian2 0.186/1.234，glass1 0.246/1.189）→ 边界信号：更弱模糊候选从未测",
+    "mean_shift=-69.3 / clipped_fraction=0.1999 / variance_ratio=0.9869 与均值保持型 gaussian sim（T8 -69.6/0.2137/0.9964）一致；glass-after-gamma sim（T10 -66.3/0.168/1.0108）偏移 → blur subtype/order 可疑",
+    "glass_score=0.4626（gaussian2 sim 0.129，glass1 sim 0.4135）→ 高频 shuffle 样伪影存在；no-blur R101 overshoot_ratio -122% 反证 blur 存在",
+    "noise_prior sigma=0.74，impulse_zero=0.0062 < 无噪声 sim 0.0074-0.0081 → NO_NOISE",
+    "block_boundary=0.9917 < 1.1，unique_G=254 → NO_JPEG",
+    "chroma_ratio=0.269 vs 无 sat 0.561 → saturation 削弱确定；YCrCb/HSV 空间不可区分（35.58 vs 35.61）"
+  ],
+  "reason": "R1 信号重释发现真实模糊弱于 R0 全部已测候选，gaussian1 候选择在 5 对 support 上系统性略优（4/5 对为正，均值 +1.00 dB，含 p3 +3.23 dB），但未达协议 CHANGE 门槛（>40 dB 或 +2 dB）。no-blur 被确定性测试否定，glass/lens/order 扫描无显著增益，sat 空间与 gamma severity 维持 R0 结论。support PSNR 平台（19-35 dB，CI 9-10/10）指示残余误差为内容依赖的不可复现成分（glass shuffle 模式/高纹理内容），R0 support PSNR 22.53 主要由其限制。按协议 NO_CHANGE，R1 pipeline 与 R0 逐项相同；gaussian1 记入 alternatives 供训练后 PSNR 仲裁。"
+}

@@ -1,0 +1,834 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "unique_G_target=16 (ratio 0.0625, <200 0%FP) → compression/quantization EXISTS; block_boundary=0.998<1.05 → NOT JPEG; dct_zero_ratio=0.0198; subtype QUANTIZATION_OR_JPEG2000",
+      "blur": "BLUR_UNLIKELY: spectral_slope_ratio=0.976 (<1.08), FFT_anisotropy=0; gm_ratio=12.1 noise-destroyed, unusable",
+      "noise": "noise_prior sigma=16.93 (HIGH); analyzer POISSON: intensity_var_corr=0.885, intensity_scaled_var_corr=-0.5775, impulse_zero_ratio=0.0459, spatial_corr=0.0075",
+      "global": "NO_GLOBAL: mean_shift=-1.1, variance_ratio=1.369 (noise-inflated), clipped_fraction=0.1205 heavy clipping noted; saturation_raw flag suspected noise FP"
+    },
+    "mode": "SIGNAL (sigma=16.9)"
+  },
+  "qwen_gate": {
+    "available": false,
+    "note": "sigma=16.9 > 10 → Step 0.5 门控未触发（噪声存在已确认），无需 API"
+  },
+  "noise_6step_check": {
+    "extreme_pct": 55.11,
+    "vm_slope": 0.9506,
+    "var_slope": -0.6456,
+    "spatial_corr": 0.3628,
+    "rgb_ratio": 1.1095,
+    "cross_ch_corr": 0.0077,
+    "ivc": 0.5808,
+    "zero_ratio": 0.0169,
+    "residual_std": 38.6,
+    "source": "peeled_noise_check.py --pipeline \"\" (pair0，纯残差 target-clean；分离量与噪声=Poisson量化无关)",
+    "diagnosis": "自动分类出 IMPULSE(high) 是已知假阳性：extreme_pct 统计 (res<=0)|(res>=255)，负残差占 ~50% 被误计；spatial_corr 0.36 来自强噪声下的饱和/clip 结构。决定性判据为 run_full_analysis step2 指纹 POISSON：ivc(|R|)=0.8851, intensity_scaled_var_corr=-0.5775；且最终管线 noise_poisson:5 仿真与 target 全指纹逐项一致(见 final_decision.signal_fingerprint)"
+  },
+  "final_pipeline_signal_fingerprint": {
+    "note": "run_full_analysis: noise_poisson:5 仿真 vs target (pair0)，全部信号近乎精确一致",
+    "unique_G": [
+      16,
+      16
+    ],
+    "block_boundary": [
+      1.0,
+      0.9984
+    ],
+    "dct_zero_ratio": [
+      0.0197,
+      0.0198
+    ],
+    "noise_prior_sigma": [
+      16.9,
+      16.9
+    ],
+    "ivc_intensity_var_corr": [
+      0.8843,
+      0.8851
+    ],
+    "isc_intensity_scaled_var_corr": [
+      -0.576,
+      -0.5775
+    ],
+    "variance_ratio": [
+      1.369,
+      1.369
+    ],
+    "mean_shift": [
+      -1.2,
+      -1.1
+    ],
+    "clipped_fraction": [
+      0.1206,
+      0.1205
+    ],
+    "saturation_chroma_ratio": [
+      1.7108,
+      1.7109
+    ],
+    "spectral_slope": [
+      -1.308,
+      -1.307
+    ]
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "quantization_median:3",
+        "thinking": "unique_G=16/256 (ratio 0.0625, 0%FP compression presence) + block_boundary=0.998<1.05 排除JPEG + dct_zero_ratio低 → 量化类。先测 quantization_median:3（约4bit级别）"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=117%)"
+        ],
+        "pipeline": "quantization_median:3",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "quantization_hist:2",
+        "thinking": "unique_G=16/16/16 每通道精确16级；查x_distortion: quantization_hist sev2 num_classes=16 构造上恰好16级输出；clipped_fraction=0.1205+方差比1.369 符合直方图均衡类全局映射"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1331)",
+          "global:variance_ratio (diff=108%)"
+        ],
+        "pipeline": "quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "quantization_median:2",
+        "thinking": "quantization_hist:2 均值偏移0.133远超目标(-0.0043)且unique_G=16可由median类15色级别近似；median保均值(首测mean_shift匹配)。测 sev2=15类，与16级最接近"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=109%)"
+        ],
+        "pipeline": "quantization_median:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4,quantization_hist:2",
+        "thinking": "step2 POISSON(sigma16.9,ivc=0.885)；unique_G=16=quantization_hist sev2 构造16级；noise→quant 顺序符合物理(ISP后量化)。验证均值/方差/sigma/residual"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.1210)",
+          "global:variance_ratio (diff=104%)"
+        ],
+        "pipeline": "noise_poisson:4,quantization_hist:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4,quantization_median:2",
+        "thinking": "A/B对照 quantization_hist:2→quantization_median:2：median保均值(目标mean_shift仅-1.1)，且x_distortion median sev2=15色(与16级差1)；同用 Poisson:4 噪声验证全局信号是否改善"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=22%)",
+          "global:variance_ratio (diff=60%)"
+        ],
+        "pipeline": "noise_poisson:4,quantization_median:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,quantization_median:2",
+        "thinking": "pois4+qm2 残差: sigma13.2(目标16.9)、var1.15(目标1.37)、clip0.033(目标0.12) 全部偏低→噪声强度不足；ivc0.891✓均值-2.0✓支持median族；提升 Poisson 至 sev5(c=15) 再验证"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift",
+          "global:variance_ratio"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5,quantization_median:2",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "重新审视unique_G=16：noise_poisson c=15 时输出=poisson(I/255*15)/15*255=17的倍数，clip后值集{0,17,...,255}恰16个，k>=15饱和→255(clip 0.12)；可同时解释16级+sigma16.9+ivc0.885+var1.37+chroma1.71，无需量化步骤"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "最终候选跨pair复核 p1：poisson sev5 c=15 输出17倍数16级+饱和clip，pair0全部信号精确匹配(uniqG16/dct0/sigma/ivc/isc/var/mean/clip/chroma)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "最终候选跨pair复核 p2：poisson sev5 c=15 输出17倍数16级+饱和clip，pair0全部信号精确匹配(uniqG16/dct0/sigma/ivc/isc/var/mean/clip/chroma)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "最终候选跨pair复核 p3：poisson sev5 c=15 输出17倍数16级+饱和clip，pair0全部信号精确匹配(uniqG16/dct0/sigma/ivc/isc/var/mean/clip/chroma)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "最终候选跨pair复核 p4：poisson sev5 c=15 输出17倍数16级+饱和clip，pair0全部信号精确匹配(uniqG16/dct0/sigma/ivc/isc/var/mean/clip/chroma)"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "noise_gaussian_RGB:2",
+        "thinking": "跨族对照：gaussian_RGB sev2(sigma=25.5) 作混淆对照，检验 sigma 与 ivc 指纹是否劣于 poisson:5（预期 ivc≈0 且 sigma 偏差>20%）"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)"
+        ],
+        "pipeline": "noise_gaussian_RGB:2",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 baseline复核: 5对support全部 unique_per_channel=[16,16,16] (c=15→17k值集16级, 内容无关指纹) + sigma16.9 + ivc0.885; 重跑full_analysis_R1与R0逐项一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 baseline复核 pair1: 5对support全部 unique_per_channel=[16,16,16] (c=15→17k值集16级) + ivc/isc Poisson指纹; 重跑full_analysis_R1与R0一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 15,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 baseline复核 pair2: 5对support全部 unique_per_channel=[16,16,16] (c=15→17k值集16级) + ivc/isc Poisson指纹; 重跑full_analysis_R1与R0一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 16,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 baseline复核 pair3: 5对support全部 unique_per_channel=[16,16,16] (c=15→17k值集16级) + ivc/isc Poisson指纹; 重跑full_analysis_R1与R0一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 17,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5",
+        "thinking": "R1 baseline复核 pair4: 5对support全部 unique_per_channel=[16,16,16] (c=15→17k值集16级) + ivc/isc Poisson指纹; 重跑full_analysis_R1与R0一致"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:5",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 18,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity边界扫描: pair0 step2 estimated_severity=4 与 c=15指纹矛盾(p4估sev1, sigma 8.4 vs clip 43%低估); c=25→值集最多26级≠目标16级, 检验sigma/residual是否劣于sev5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 19,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity边界扫描: pair0 step2 estimated_severity=4 与 c=15指纹矛盾(p4估sev1, sigma 8.4 vs clip 43%低估); c=25→值集最多26级≠目标16级, 检验sigma/residual是否劣于sev5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=26%)"
+        ],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity边界扫描: pair0 step2 estimated_severity=4 与 c=15指纹矛盾(p4估sev1, sigma 8.4 vs clip 43%低估); c=25→值集最多26级≠目标16级, 检验sigma/residual是否劣于sev5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity边界扫描: pair0 step2 estimated_severity=4 与 c=15指纹矛盾(p4估sev1, sigma 8.4 vs clip 43%低估); c=25→值集最多26级≠目标16级, 检验sigma/residual是否劣于sev5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MATCH",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "ACCEPT"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "noise_poisson:4",
+        "thinking": "R1 severity边界扫描: pair0 step2 estimated_severity=4 与 c=15指纹矛盾(p4估sev1, sigma 8.4 vs clip 43%低估); c=25→值集最多26级≠目标16级, 检验sigma/residual是否劣于sev5"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=25%)"
+        ],
+        "pipeline": "noise_poisson:4",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "thinking": "R1 隐藏全局步检验: p1/p2 contrast_detected_raw=true (spread 1.42/1.36), contrast_noise_corrected 1.107/1.087边界; pair0 var_ratio 1.369 poisson单步仿真精确一致(1.369) → 若真隐藏contrast则var应约1.37*1.96≈2.7; 检验加 contrast_strengthen_scale:1(scale=1.4)后 global:mean_shift/variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "PARTIAL",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "global:variance_ratio (diff=177%)"
+        ],
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 24,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "thinking": "R1 隐藏全局步检验: p1/p2 contrast_detected_raw=true (spread 1.42/1.36), contrast_noise_corrected 1.107/1.087边界; pair0 var_ratio 1.369 poisson单步仿真精确一致(1.369) → 若真隐藏contrast则var应约1.37*1.96≈2.7; 检验加 contrast_strengthen_scale:1(scale=1.4)后 global:mean_shift/variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual",
+          "global:mean_shift"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=24%)",
+          "global:variance_ratio (diff=168%)"
+        ],
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 25,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "thinking": "R1 隐藏全局步检验: p1/p2 contrast_detected_raw=true (spread 1.42/1.36), contrast_noise_corrected 1.107/1.087边界; pair0 var_ratio 1.369 poisson单步仿真精确一致(1.369) → 若真隐藏contrast则var应约1.37*1.96≈2.7; 检验加 contrast_strengthen_scale:1(scale=1.4)后 global:mean_shift/variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=38%)",
+          "global:mean_shift (diff=0.0073)",
+          "global:variance_ratio (diff=142%)"
+        ],
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 26,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "thinking": "R1 隐藏全局步检验: p1/p2 contrast_detected_raw=true (spread 1.42/1.36), contrast_noise_corrected 1.107/1.087边界; pair0 var_ratio 1.369 poisson单步仿真精确一致(1.369) → 若真隐藏contrast则var应约1.37*1.96≈2.7; 检验加 contrast_strengthen_scale:1(scale=1.4)后 global:mean_shift/variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:sigma",
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "global:mean_shift (diff=0.0231)",
+          "global:variance_ratio (diff=283%)"
+        ],
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 27,
+      "hypothesis": {
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "thinking": "R1 隐藏全局步检验: p1/p2 contrast_detected_raw=true (spread 1.42/1.36), contrast_noise_corrected 1.107/1.087边界; pair0 var_ratio 1.369 poisson单步仿真精确一致(1.369) → 若真隐藏contrast则var应约1.37*1.96≈2.7; 检验加 contrast_strengthen_scale:1(scale=1.4)后 global:mean_shift/variance_ratio"
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "WEAK",
+        "matched_signals": [
+          "noise:clean_residual"
+        ],
+        "mismatched_signals": [
+          "noise:sigma (diff=29%)",
+          "global:mean_shift (diff=0.0120)",
+          "global:variance_ratio (diff=533%)"
+        ],
+        "pipeline": "noise_poisson:5,contrast_strengthen_scale:1",
+        "mode": "signal"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "noise_poisson:5",
+      "verdict": "MATCH",
+      "matched": 2,
+      "mismatched": 0,
+      "round": 7,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "pair0 单步噪声管线 2✓/0✗；支持集 p1-p4 全 MATCH (sigma+clean_residual)；全指纹与 target 一致"
+    },
+    {
+      "pipeline": "noise_poisson:5",
+      "verdict": "MATCH",
+      "matched": 2,
+      "mismatched": 0,
+      "round": 8,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "support p1 复核"
+    },
+    {
+      "pipeline": "noise_poisson:5",
+      "verdict": "MATCH",
+      "matched": 2,
+      "mismatched": 0,
+      "round": 9,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "support p2 复核"
+    },
+    {
+      "pipeline": "noise_poisson:5",
+      "verdict": "MATCH",
+      "matched": 2,
+      "mismatched": 0,
+      "round": 10,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "support p3 复核"
+    },
+    {
+      "pipeline": "noise_poisson:5",
+      "verdict": "MATCH",
+      "matched": 2,
+      "mismatched": 0,
+      "round": 11,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "support p4 复核"
+    },
+    {
+      "pipeline": "noise_poisson:4,quantization_median:2",
+      "verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 5,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "噪声强度不足：sigma 13.2 vs 16.9"
+    },
+    {
+      "pipeline": "noise_poisson:4,quantization_hist:2",
+      "verdict": "WEAK",
+      "matched": 2,
+      "mismatched": 2,
+      "round": 4,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "mean_shift +0.121 与方差失配；hist 均值≥127.5 无法达到 target 93.6"
+    },
+    {
+      "pipeline": "noise_poisson:5,quantization_median:2",
+      "verdict": "MATCH",
+      "matched": 4,
+      "mismatched": 0,
+      "round": 6,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "verify 4✓/0✗ 但全指纹 uniqG=15≠16 且多一步不满足简约性；被单步 poisson:5(uniqG=16, dct0 精确一致) 全面超越"
+    },
+    {
+      "pipeline": "noise_gaussian_RGB:2",
+      "verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 1,
+      "round": 12,
+      "mode": "signal",
+      "psnr_rgb": null,
+      "note": "跨族对照：noise:sigma diff=29% 失配，ivc≈0 指纹不符"
+    },
+    {
+      "pipeline": "quantization_hist:2",
+      "verdict": "MISMATCH",
+      "matched": 0,
+      "mismatched": 2,
+      "round": 2,
+      "mode": "signal",
+      "psnr_rgb": null
+    },
+    {
+      "pipeline": "quantization_median:2",
+      "verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 1,
+      "round": 3,
+      "mode": "signal",
+      "psnr_rgb": null
+    },
+    {
+      "pipeline": "quantization_median:3",
+      "verdict": "WEAK",
+      "matched": 1,
+      "mismatched": 1,
+      "round": 1,
+      "mode": "signal",
+      "psnr_rgb": null
+    }
+  ],
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "noise_poisson",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "单步 noise_poisson:5。关键推理链：(1) run_full_analysis 报告 unique_G=16/16/16 + block_boundary=0.998<1.05，最初误判为 compression/quantization；A/B 检验排除 JPEG(block 正常)、quantization_hist:2(MISMATCH，均值偏移+0.133 且直方图均衡输出均值数学上恒≥127.5，无法达到 93.6)、quantization_median:2(15级≠16)。(2) 回归 x_distortion 源码：noise_poisson sev5 的 c=15，输出为 round(poisson(I/255*15)/15*255)=17 的倍数（0,17,...,255 恰 16 个值），k>=15 饱和到 255 → 同时解释 unique_G=16(全部5对) 与 clipped_fraction=0.1205。(3) 仿真 noise_poisson:5 与 target 全指纹逐项吻合：sigma 16.9/16.9, ivc 0.8843/0.8851, isc -0.576/-0.5775, var_ratio 1.369/1.369, mean_shift -1.2/-1.1, clip 0.1206/0.1205, chroma 1.7108/1.7109, dct0 0.0197/0.0198, spectral_slope -1.308/-1.307。(4) verify_signals MATCH 于 pair0 及 support p1-p4 全部 4 对（noise:sigma + clean_residual）。(5) 模糊排除：spectral_slope_ratio 0.976、FFT anisotropy=0、仿真 slope 完全一致。(6) gaussian_RGB:2 跨族对照 WEAK(sigma 29% 失配)。verdict 按噪声规则保持 UNCERTAIN（seed 失配，噪声步骤不标 LIKELY）。tier=2（随机单步噪声，统计匹配判据）。",
+    "alternatives": [],
+    "alternatives_note": "无合格跨族备份：gaussian_RGB/speckle 的 ivc/var-int 指纹不符（gaussian 对照 WEAK），median/hist 量化族多处信号失配。"
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN (R0 support PSNR 30.45 dB)",
+    "rerun": "run_full_analysis_R1 (pair0) 与 R0 full_analysis.json 全部数值逐项相同 → 信号基线可复现",
+    "signal_reexamination": [
+      {
+        "signal": "unique_per_channel (全部 5 对)",
+        "observation": "p0-p4 全为 [16,16,16]（clean unique_G 242-256）",
+        "reinterpretation": "noise_poisson c=15 (sev5) 输出 round(poisson(I/255*15)/15*255)=17k，值集恰 {0,17,...,255} 16 级，与图像内容无关；sev4 (c=25) 结构上最多 26 级 ≠ 16。R0 主要用 pair0 论证，R1 在 5 对内容迥异图像上一致 → severity=5 由结构指纹锁定"
+      },
+      {
+        "signal": "noise_prior_sigma 跨对漂移 / step2 estimated_severity",
+        "observation": "sigma p0 16.9, p1 17.9, p2 20.5, p3 11.5, p4 8.4；est_sev 4/5/5/3/1；clip p3 0.302, p4 0.433",
+        "reinterpretation": "强 clip 吞掉饱和区噪声 → sigma 低估（p4 43% 像素 clip → sigma 8.4 → est_sev 1）。sigma 型严重度估计在强 clip/量化下不可靠，是内容伪信号；结构级数 16 才是可靠判据，解释 pair0 est_sev=4 而实际 c=15"
+      },
+      {
+        "signal": "contrast_detected_raw / contrast_noise_corrected / variance_ratio",
+        "observation": "p1 spread 1.4167 (corrected 1.1069), p2 spread 1.3614 (corrected 1.0868) 处于 FP 边界；pair0 var_ratio 1.369 与 poisson:5 仿真 1.369 精确一致",
+        "reinterpretation": "spread 抬升来自 Poisson 异方差 + clip；R1 实测加 contrast_strengthen_scale:1 后 5 对方差比失配 142-533% → 无隐藏 contrast 步"
+      },
+      {
+        "signal": "clipped_fraction",
+        "observation": "p0 0.1205, p1 0.0501, p2 0.0865, p3 0.3022, p4 0.4334",
+        "reinterpretation": "内容依赖的饱和；pair0 仿真 clip 0.1206≈target 0.1205 → 由 poisson c=15 自身产生，无需 brightness"
+      },
+      {
+        "signal": "dct_zero_ratio",
+        "observation": "p4 0.0892 高于其它对 (0.0148-0.0221)，但 block_boundary p4 1.0073",
+        "reinterpretation": "17k 值集量化产生大量零 DCT 系数；bb<1.05 排除 JPEG；pair0 仿真 dct0 0.0197/0.0198 精确一致"
+      },
+      {
+        "signal": "spectral_slope_ratio / anisotropy",
+        "observation": "0.965-1.018 均 <1.08；anisotropy=0",
+        "reinterpretation": "无模糊；pair0 仿真 slope -1.308 vs target -1.307"
+      }
+    ],
+    "candidates_tested": [
+      {
+        "candidate": "noise_poisson:5",
+        "rounds": "13-17",
+        "support_result": "MATCH 5/5 (noise:sigma + noise:clean_residual)",
+        "decision": "BASELINE_KEEP"
+      },
+      {
+        "candidate": "noise_poisson:4",
+        "rounds": "18-22",
+        "support_result": "p0 MATCH, p1 WEAK (sigma diff 26%), p2 MATCH, p3 MATCH, p4 WEAK (sigma diff 25%) → 3 MATCH / 2 WEAK",
+        "decision": "REJECT",
+        "reason": "多对劣于 sev5；c=25 最多 26 级 ≠ 目标 16 级（结构不相容）"
+      },
+      {
+        "candidate": "noise_poisson:5,contrast_strengthen_scale:1",
+        "rounds": "23-27",
+        "support_result": "p0 PARTIAL (var_ratio diff 177%), p1 WEAK (2✓/2✗, 168%), p2 WEAK (1✓/3✗, 142%), p3 WEAK (2✓/2✗, 283%), p4 WEAK (1✓/3✗, 533%) → 0/5 MATCH",
+        "decision": "REJECT",
+        "reason": "隐藏 contrast 假设被 variance_ratio 信号否定"
+      }
+    ],
+    "candidate_ranking": [
+      "1. noise_poisson:5 — 5/5 support MATCH + 5对 16 级结构指纹 + pair0 全指纹精确一致",
+      "2. noise_poisson:4 — 3/5 MATCH，结构级数不符 (26 vs 16)",
+      "3. noise_poisson:5+contrast_strengthen_scale:1 — 0/5 MATCH，方差比失配 142-533%"
+    ],
+    "support_verification": {
+      "pipeline": "noise_poisson:5",
+      "p0": "MATCH",
+      "p1": "MATCH",
+      "p2": "MATCH",
+      "p3": "MATCH",
+      "p4": "MATCH"
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {
+          "function": "noise_poisson",
+          "severity": 5,
+          "verdict": "UNCERTAIN"
+        }
+      ],
+      "reason": "R1 信号重释未发现被忽略的真实退化步骤或更优严重度：R0 管线 5/5 support MATCH；sev4 3/5 且结构指纹不符；隐藏 contrast 0/5。按指令无改善 → NO_CHANGE；噪声 seed 失配，verdict 保持 UNCERTAIN。"
+    },
+    "test_candidate_calls": "有效 15 次 (3 候选 × 5 对)；另 5 次调用因函数名 contrast_strengthen 不存在 (注册名 contrast_strengthen_scale) KeyError 早退，无验证产出"
+  }
+}

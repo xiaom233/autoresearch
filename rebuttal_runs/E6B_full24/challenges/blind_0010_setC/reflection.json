@@ -1,0 +1,887 @@
+{
+  "initial_analysis": {
+    "run_full_analysis_summary": {
+      "compression": "block_boundary=0.9917 (<1.05), unique_G=254 ratio=0.992, dct_zero_ratio=0.6683 -> NO JPEG (0%FP signal absent); confirmed across sims (block_boundary diff 1%)",
+      "blur": "gm_ratio=0.2979, spectral_slope_ratio=1.1402, glass_score=0.4626>0.25, FFT anisotropy=1.60 (<4 not motion) -> strong blur, glass subtype (shuffle artifacts visible in brightened crops)",
+      "noise": "noise_prior sigma=0.74 < 2 -> NO_NOISE; no noise step in final pipeline; residual noise matched sim (sigma 0.74=0.74)",
+      "global": "mean_shift=-69.3, variance_ratio=0.987 (variance preserved!), clipped_fraction=0.1999, chroma_ratio=0.269. Region analysis (5 tiles): bright x0.70, mid x0.235, dark->0 -> power law gamma~3.0-3.2 (brightness_darken_gamma_RGB sev5); additive RGB shift rejected (mean -56.4, clip 26%) and HSV V-shift rejected (var 0.68, ric 0.78). Chroma deficit beyond gamma => separate saturate_weaken step"
+    },
+    "mode": "PSNR (sigma=0.74)",
+    "key_insight": "Initial run_full_analysis recommended brightness_darken_shfit_HSV:4 + glass:5 + YCrCb noise. Signal-mode diagnostic + region-tile power-law analysis corrected to gamma_RGB:5 (gamma=3.2), glass:1, saturation YCrCb:2. PSNR improved 20.2 -> 34.7 dB."
+  },
+  "qwen_gate": {
+    "available": false
+  },
+  "iterations": [
+    {
+      "round": 1,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:4",
+        "thinking": "Round1 global: mean_shift=-69.3 huge darkening, variance_ratio=0.987 -> pure brightness darken HSV shift. Test sev4 (0.4*255=102 V shift) first per run_full_analysis candidate."
+      },
+      "test_result": {
+        "psnr_rgb": 20.19,
+        "ci_pass": "1/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 2,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "thinking": "Round1 severity sweep: sev4 gave PSNR=20.19 and overshot zero-clipping (impulse_pct_zero diff -20% => sim clips more than target, too dark). Try sev3 (0.3*255=76.5 V shift)."
+      },
+      "test_result": {
+        "psnr_rgb": 20.65,
+        "ci_pass": "2/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 3,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3,blur_glass:5",
+        "thinking": "Round2 blur: gm_ratio=0.298 (strong), spectral_slope_ratio=1.14, glass_score=0.463>0.25 + sigma<3 -> glass per SKILL DT; visual crops show patchy pixel-shuffle artifacts in smooth water regions. Combine with best global (brightness sev3). Order: brightness(priority0)->blur(priority1)."
+      },
+      "test_result": {
+        "psnr_rgb": 20.52,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_HSV:3,blur_glass:5",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 4,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_HSV:3,blur_glass:5",
+        "thinking": "Signal diagnostic of best pipeline: PSNR=20.52 despite CI 4/10; verify which signals (blur spectral slope/wiener, global mean_shift/variance, block_boundary) still mismatch to identify wrong step."
+      },
+      "test_result": {
+        "method": "verify_signals",
+        "verdict": "MISMATCH",
+        "matched_signals": [],
+        "mismatched_signals": [
+          "blur:spectral_slope (diff=0.340)",
+          "blur:wiener_kernel (corr=0.476)",
+          "global:mean_shift (diff=0.0262)",
+          "global:variance_ratio (diff=2532%)"
+        ],
+        "pipeline": "brightness_darken_shfit_HSV:3,blur_glass:5",
+        "mode": "signal"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 5,
+      "hypothesis": {
+        "pipeline": "brightness_darken_shfit_RGB:4,blur_gaussian:3,saturate_weaken_HSV:3",
+        "thinking": "Round2 corrected global: signal diag showed sim(HSV:3+glass:5) variance_ratio=0.655 vs target 0.987 -> HSV V-shift is multiplicative in RGB, wrong. Additive RGB shift preserves variance: brightness_darken_shfit_RGB sev4 c=0.27*255=68.85 (+truncation -0.5) matches mean_shift -69.3 exactly. Chroma_ratio 0.269 with ~20% clip (~0.8) -> residual ~0.34 => saturate_weaken_HSV:3. Blur: slope -1.27 moderate (not glass:5 extreme) -> gaussian sigma3 first."
+      },
+      "test_result": {
+        "psnr_rgb": 19.61,
+        "ci_pass": "3/10",
+        "ci_verdict": "POOR",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_shfit_RGB:4,blur_gaussian:3,saturate_weaken_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 6,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:4,blur_gaussian:3",
+        "thinking": "Round3 global: region analysis across 5 tiles: bright x0.70, mid x0.235, dark->0 => power law gamma~2.7-3.0, not additive (RGB shift gave mean -56 vs target -69 with MORE clipping 26% vs 20%) and not V-shift (HSV3 var_ratio 0.68 vs target 0.987, ric 0.78 vs 0.15). gamma_HSV sev4 gamma=2.7 fits all 3 regions. Also explains chroma 0.269 without saturation step. Blur: slope_ratio 1.14 -> gaussian sev2-3 estimate; test gaussian:3."
+      },
+      "test_result": {
+        "psnr_rgb": 24.89,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:4,blur_gaussian:3",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 7,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_HSV:4,blur_glass:4",
+        "thinking": "Round3 blur subtype: gamma_HSV4+gaussian3 PSNR=24.89, unique colors match, but target has +11.7% more exact-zero pixels (gaussian smoothing kills zeros). glass_score=0.463>0.25 (SKILL DT) + blocky shuffle artifacts seen in brightened crops -> test glass:4 (sigma1.4, shift3, iter2; preserves flat zero blocks, less smoothing than gaussian3)."
+      },
+      "test_result": {
+        "psnr_rgb": 24.31,
+        "ci_pass": "5/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_HSV:4,blur_glass:4",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 8,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:2",
+        "thinking": "Round3 refine: T6(gammaHSV4+gauss3) region means all ~10-17 levels brighter than target, clip 8.4% vs 20%, chroma 0.366 vs 0.269. Solving power law on TR/C regions gives gamma~3.0-3.2; zero threshold analysis needs gamma~3.2 (gamma_RGB:5=3.2: clean<56 = 18.5% ~ target 20%). Blur too strong in T6 (gm 0.171 vs 0.298, slope 1.331 vs 1.140) -> gaussian:2."
+      },
+      "test_result": {
+        "psnr_rgb": 31.92,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 9,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2",
+        "thinking": "Round3 blur isolate: T8 global matches (mean -69.6 vs -69.3, var 0.996, clip 0.214 vs 0.20) but sim still over-blurred (gm 0.186 vs 0.298, slope 1.234 vs 1.140) and glass_score target 0.463 >> sim 0.129. Glass shuffle adds high-freq while mild sigma 0.9 keeps gradients -> test glass:2 (mild). Saturation deferred to next test."
+      },
+      "test_result": {
+        "psnr_rgb": 31.35,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 10,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:2",
+        "thinking": "Round4 saturation: T9 (glass:2) CI 9/10 sharpness matched; sim chroma (from T8 analysis) 0.561 vs target 0.269 -> need x0.48 chroma scale. HSV sat options sev2 c=0.55 (~0.31) / sev3 c=0.4 (~0.22); target 0.269 between, test sev2 first (clipping truncation biases low). Order brightness(0)->blur(1)->saturation(2)."
+      },
+      "test_result": {
+        "psnr_rgb": 33.2,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 11,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:3",
+        "thinking": "Round4 saturation severity: sev2 (c=0.55) gave 33.20dB; target chroma 0.269 lies between sev2 pred (~0.31) and sev3 pred (~0.22) -> sweep sev3 (c=0.4)."
+      },
+      "test_result": {
+        "psnr_rgb": 31.8,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:3",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 12,
+      "hypothesis": {
+        "pipeline": "blur_glass:2,saturate_weaken_HSV:2,brightness_darken_gamma_RGB:5",
+        "thinking": "Round4 order: brightness priority can be 0 (before blur) or 2 (after). Best so far gammaRGB5->glass2->sat2 = 33.20dB. Test brightness-last order (blur->sat->gamma): gamma after sat amplifies chroma reduction and moves clipping after smoothing; PSNR arbitrates order."
+      },
+      "test_result": {
+        "psnr_rgb": 33.98,
+        "ci_pass": "4/10",
+        "ci_verdict": "NEEDS_WORK",
+        "method": "PSNR",
+        "pipeline": "blur_glass:2,saturate_weaken_HSV:2,brightness_darken_gamma_RGB:5",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 13,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_HSV:2",
+        "thinking": "Round5 blur severity: T10 signal check: gm 0.246 vs target 0.298, slope 1.189 vs 1.140, glass_score 0.414 vs 0.463 -> glass confirmed but slightly too blurry; mean/clip slightly short (-66.3 vs -69.3, 0.168 vs 0.200). Glass sev1 (sigma0.7, shift1) less smoothing -> test severity sweep."
+      },
+      "test_result": {
+        "psnr_rgb": 34.43,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 14,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "Round5 saturation space: HSV:2 left chroma 0.318 vs target 0.269 (slightly saturated). Test YCrCb variant (c=0.4 direct Cr/Cb scaling -> pred ~0.22); PSNR arbitrates HSV(0.55) vs YCrCb(0.4) representation."
+      },
+      "test_result": {
+        "psnr_rgb": 34.7,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 20,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "Support pair1 validation of final pipeline (pair0 best 34.70dB, CI 9/10)."
+      },
+      "test_result": {
+        "psnr_rgb": 24.83,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 21,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "Support pair2 validation of final pipeline."
+      },
+      "test_result": {
+        "psnr_rgb": 22.37,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 22,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "Support pair3 validation of final pipeline."
+      },
+      "test_result": {
+        "psnr_rgb": 28.25,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 23,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "Support pair4 validation of final pipeline."
+      },
+      "test_result": {
+        "psnr_rgb": 19.26,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 101,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "thinking": "R1 signal reinterpretation: target mean_shift=-69.3/clipped_fraction=0.1999 match gamma-only histogram signature; R0 glass-after-gamma sim(T10) shifts mean to -66.3/clip=0.168 (glass shift/mix alters histogram) while gaussian2 sim(T8) keeps -69.6/0.2137 -> blur may be gamma-gradient-compression false positive. gm_ratio=0.2979<0.85 can be largely explained by gamma=3.2 pointwise gradient compression (derivative 0.2-1.4 by brightness, variance_ratio 0.987 preserved); glass_score=0.4626 may be gamma posterization. Deterministic no-blur discriminator: if no blur and sat correct, PSNR should exceed 40dB."
+      },
+      "test_result": {
+        "psnr_rgb": 33.34,
+        "ci_pass": "7/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 102,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 boundary-signal hypothesis: target gm_ratio=0.2979 and spectral_slope_ratio=1.1402 lie between no-blur sim and tested gaussian:2 (gm=0.186,slope=1.234)/glass:1 (gm=0.246,slope=1.189) -> true blur is weaker than any tested candidate; R0 never tested gaussian:1. T8 showed gaussian(mean-preserving) matches target global signature (mean -69.6 vs -69.3, clip 0.2137 vs 0.1999, var 0.9964 vs 0.9869) whereas glass shift perturbs mean by 3 levels. No-blur test R101 got only 33.34dB + overshoot_ratio mismatch -122% -> blur/block artifact exists. Candidate: gamma5 + gaussian:1 + YCrCb:2."
+      },
+      "test_result": {
+        "psnr_rgb": 35.58,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 103,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_HSV:2",
+        "thinking": "R1 saturation-space boundary: R0 picked YCrCb:2 over HSV:2 by only +0.27dB (34.70 vs 34.43) under glass shuffle RNG noise -> space unresolved. With deterministic gaussian:1 blur (R102 35.58dB) the sat comparison is noise-free; target chroma_ratio=0.269 lies between HSV2 pred ~0.318 and YCrCb2 pred ~0.22. Test HSV:2 variant on same gamma5+gaussian1 base."
+      },
+      "test_result": {
+        "psnr_rgb": 35.61,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_HSV:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 104,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_lens:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 cross-family blur check: SKILL C2 notes gaussian<->lens MTF indistinguishable; R0 tested gaussian:2 (over-blurred gm=0.186) but never weak lens. Target gm_ratio=0.2979/slope_ratio=1.140 need weak blur; gaussian:1 fits (R102 35.58dB) but lens radial kernel may fit edges better. PSNR arbitrates gaussian1 vs lens1 on same deterministic base."
+      },
+      "test_result": {
+        "psnr_rgb": 35.51,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_lens:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 105,
+      "hypothesis": {
+        "pipeline": "blur_glass:1,brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "thinking": "R1 order-boundary hypothesis: brightness priority may be 2 (post-blur). If glass shuffle precedes gamma, pixel permutation preserves histogram -> target mean=-69.3/clip=0.1999 match gamma-only signature (vs glass-after-gamma T10 mean=-66.3/clip=0.168); gamma then compresses shuffle high-freq -> target glass_score=0.4626 high value retained. R0 only tested blur->sat->gamma (33.98, CI 4/10); blur->gamma->sat never tested."
+      },
+      "test_result": {
+        "psnr_rgb": 34.85,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "blur_glass:1,brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 106,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 support pair1 validation of gaussian1 hypothesis: pair0 screen R102 = 35.58dB/CI9 (vs R0 glass 34.70); deterministic gaussian blur allows cross-image generalization test; R0 pair1 support = 24.83dB."
+      },
+      "test_result": {
+        "psnr_rgb": 25.24,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 107,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:4,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 content-generalization probe on pair1: gamma5+gaussian1 gave only 25.24dB vs pair0 35.58 -> 10dB cross-image drop means a content-dependent residual remains. R0 gamma5 fit came from pair0 region power-law only; if gamma severity is overfit, weaker gamma4 should lift pair1. Control pair1 gamma5+gauss1 = 25.24dB."
+      },
+      "test_result": {
+        "psnr_rgb": 26.19,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:4,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 108,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 support pair2 validation of gaussian1 candidate (5-pair protocol): R0 pair2 glass = 22.37dB; pair0/1 gains +0.88/+0.41dB so far."
+      },
+      "test_result": {
+        "psnr_rgb": 22.69,
+        "ci_pass": "9/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    },
+    {
+      "round": 109,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 support pair3 validation of gaussian1 candidate (5-pair protocol): R0 pair3 glass = 28.25dB; gains p0 +0.88, p1 +0.41, p2 +0.32 dB so far."
+      },
+      "test_result": {
+        "psnr_rgb": 31.48,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "ADJUST_SEVERITY"
+    },
+    {
+      "round": 110,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 support pair4 validation of gaussian1 candidate (5-pair protocol): R0 pair4 glass = 19.26dB; gains p0 +0.88, p1 +0.41, p2 +0.32, p3 +3.23 dB so far."
+      },
+      "test_result": {
+        "psnr_rgb": 19.4,
+        "ci_pass": "10/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "REJECT"
+    },
+    {
+      "round": 111,
+      "hypothesis": {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "thinking": "R1 RNG-variance control on pair3: gaussian1 scored 31.48dB vs R0 glass draw 28.25 (+3.23). glass shuffle is stochastic per call; rerun R0 exact pipeline to test whether the gap is type-driven or draw-luck."
+      },
+      "test_result": {
+        "psnr_rgb": 28.24,
+        "ci_pass": "8/10",
+        "ci_verdict": "GOOD",
+        "method": "PSNR",
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "mode": "psnr"
+      },
+      "decision": "TRY_ALTERNATIVE"
+    }
+  ],
+  "psnr_ranking": [
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_HSV:2",
+      "psnr_rgb": 35.61,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 103
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 35.58,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 102
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_lens:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 35.51,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 104
+    },
+    {
+      "pipeline": "blur_glass:1,brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 34.85,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 105
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 34.7,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 14
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_HSV:2",
+      "psnr_rgb": 34.43,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 13
+    },
+    {
+      "pipeline": "blur_glass:2,saturate_weaken_HSV:2,brightness_darken_gamma_RGB:5",
+      "psnr_rgb": 33.98,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 12
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 33.34,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 101
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:2",
+      "psnr_rgb": 33.2,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 10
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:2",
+      "psnr_rgb": 31.92,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 8
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:3",
+      "psnr_rgb": 31.8,
+      "ci_pass": "7/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 11
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 31.48,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 109
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2",
+      "psnr_rgb": 31.35,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 9
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 28.25,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 22
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 28.24,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 111
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:4,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 26.19,
+      "ci_pass": "8/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 107
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 25.24,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 106
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:4,blur_gaussian:3",
+      "psnr_rgb": 24.89,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 6
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 24.83,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 20
+    },
+    {
+      "pipeline": "brightness_darken_gamma_HSV:4,blur_glass:4",
+      "psnr_rgb": 24.31,
+      "ci_pass": "5/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 7
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 22.69,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 108
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 22.37,
+      "ci_pass": "9/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 21
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:3",
+      "psnr_rgb": 20.65,
+      "ci_pass": "2/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 2
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:3,blur_glass:5",
+      "psnr_rgb": 20.52,
+      "ci_pass": "4/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 3
+    },
+    {
+      "pipeline": "brightness_darken_shfit_HSV:4",
+      "psnr_rgb": 20.19,
+      "ci_pass": "1/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 1
+    },
+    {
+      "pipeline": "brightness_darken_shfit_RGB:4,blur_gaussian:3,saturate_weaken_HSV:3",
+      "psnr_rgb": 19.61,
+      "ci_pass": "3/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 5
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 19.4,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 110
+    },
+    {
+      "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+      "psnr_rgb": 19.26,
+      "ci_pass": "10/10",
+      "verdict": "?",
+      "mode": "psnr",
+      "round": 23
+    }
+  ],
+  "noise_6step_check": {
+    "note": "No noise predicted (sigma=0.74 < 2 SKILL Step 0.5 gate -> NO_NOISE, Step3 skipped per protocol)",
+    "extreme_pct": 0.62,
+    "vm_slope": null,
+    "var_slope": null,
+    "spatial_corr": 0.9714,
+    "rgb_ratio": null,
+    "cross_ch_corr": 0.7623,
+    "residual_intensity_corr": 0.1484,
+    "diagnosis": "NO_NOISE: noise_prior sigma=0.74 identical in target and simulated final pipeline (0.74 vs 0.74); residual spatial_corr 0.97 comes from deterministic blur/global mismatch structure, not noise; no noise function in any competitive candidate, all candidates without noise reached 31.9-34.7 dB"
+  },
+  "final_decision": {
+    "pipeline": [
+      {
+        "function": "brightness_darken_gamma_RGB",
+        "severity": 5,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "blur_glass",
+        "severity": 1,
+        "verdict": "UNCERTAIN"
+      },
+      {
+        "function": "saturate_weaken_YCrCb",
+        "severity": 2,
+        "verdict": "UNCERTAIN"
+      }
+    ],
+    "overall_verdict": "UNCERTAIN",
+    "rationale": "pair0 PSNR 34.70 dB, CI 9/10; supports: p1 24.83(10/10), p2 22.37(9/10), p3 28.25(8/10), p4 19.26(10/10). Support PSNR spread due to glass random shuffle RNG/content; CI consistently 8-10/10. Per-step UNCERTAIN: deterministic steps have exact signal match but full-pipeline PSNR in 30-40 band (stochastic glass caps PSNR).",
+    "alternatives": [
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_HSV:2",
+        "psnr": 34.43,
+        "ci_pass": "9/10"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:2,saturate_weaken_HSV:2",
+        "psnr": 33.2,
+        "ci_pass": "9/10"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:2",
+        "psnr": 31.92,
+        "ci_pass": "7/10"
+      }
+    ],
+    "support_validation": [
+      {
+        "pair": 0,
+        "psnr": 34.7,
+        "ci": "9/10"
+      },
+      {
+        "pair": 1,
+        "psnr": 24.83,
+        "ci": "10/10"
+      },
+      {
+        "pair": 2,
+        "psnr": 22.37,
+        "ci": "9/10"
+      },
+      {
+        "pair": 3,
+        "psnr": 28.25,
+        "ci": "8/10"
+      },
+      {
+        "pair": 4,
+        "psnr": 19.26,
+        "ci": "10/10"
+      }
+    ],
+    "candidate_tests_total": 18
+  },
+  "reflection_R1": {
+    "round": "R1",
+    "trigger": "verdict=UNCERTAIN，R0 support PSNR 22.53 dB",
+    "mode": "PSNR (noise_prior sigma=0.74 < 2, NO_NOISE)",
+    "signal_reinterpretation": [
+      {
+        "signal": "gm_ratio=0.2979; spectral_slope_ratio=1.1402",
+        "finding": "两信号均比 R0 每个已测模糊 sim 更温和（gaussian2: 0.186/1.234；glass1: 0.246/1.189），真实模糊应弱于已测候选；gaussian1/lens1/no-blur 从未测试（阈值边界信号）；gamma=3.2 点变换（导数 0.2-1.4 随亮度）本身可压低 gm_ratio",
+        "action": "R101 no-blur / R102 gaussian1 / R104 lens1"
+      },
+      {
+        "signal": "mean_shift=-69.3; clipped_fraction=0.1999; variance_ratio=0.9869",
+        "finding": "与均值保持型 gaussian sim（T8: -69.6/0.2137/0.9964）一致；glass-after-gamma sim（T10: -66.3/0.1684/1.0108）偏移约 3 级 → glass shift/mix 与目标全局直方图签名不符（此前被 R0 忽略）",
+        "action": "R102"
+      },
+      {
+        "signal": "glass_score=0.4626 (gaussian2 sim 0.129, glass1 sim 0.4135)；no-blur R101 overshoot_ratio=-122%",
+        "finding": "目标含高频 shuffle 样残差，blur 存在、非 gamma FP；但该信号不能区分 glass 与弱 gaussian（gaussian1 CI 9/10、hf_lf diff 3%）",
+        "action": "R101 vs R102"
+      },
+      {
+        "signal": "noise_prior sigma=0.74；impulse_zero_ratio=0.0062 vs 无噪声 sim 0.0074-0.0081",
+        "finding": "NO_NOISE：target 零饱和比例低于无噪声 sim（无 impulse），sigma 与 sim 相同；§B 不适用",
+        "action": "skip noise"
+      },
+      {
+        "signal": "block_boundary=0.9917 < 1.1; unique_G=254",
+        "finding": "NO_JPEG：低于阈值，且无 JPEG sim 的 bb 0.990-0.999 与 target 一致",
+        "action": "skip compression"
+      },
+      {
+        "signal": "chroma_ratio=0.269 vs 无 sat 0.561",
+        "finding": "saturation 削弱确定存在；gaussian1 基座下 YCrCb2 35.58 vs HSV2 35.61（Δ0.03 dB）不可区分，sat 空间维持 R0 结论",
+        "action": "R103"
+      },
+      {
+        "signal": "order：brightness priority 可为 2（blur 之前）",
+        "finding": "blur→gamma→sat（R105）pair0 34.85 dB CI 10/10，低于 gaussian1 35.58 → order 效应 <1 dB，不足以解释 support 平台",
+        "action": "R105"
+      }
+    ],
+    "candidate_ranking_pair0": [
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_HSV:2",
+        "psnr": 35.61,
+        "ci": "9/10"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+        "psnr": 35.58,
+        "ci": "9/10"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_lens:1,saturate_weaken_YCrCb:2",
+        "psnr": 35.51,
+        "ci": "9/10"
+      },
+      {
+        "pipeline": "blur_glass:1,brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "psnr": 34.85,
+        "ci": "10/10"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,blur_glass:1,saturate_weaken_YCrCb:2",
+        "psnr": 34.7,
+        "ci": "9/10",
+        "note": "R0 最终管线"
+      },
+      {
+        "pipeline": "brightness_darken_gamma_RGB:5,saturate_weaken_YCrCb:2",
+        "psnr": 33.34,
+        "ci": "7/10",
+        "note": "no-blur，被确定性测试否定（<40dB + overshoot 不匹配）"
+      }
+    ],
+    "support_validation": {
+      "candidate": "brightness_darken_gamma_RGB:5,blur_gaussian:1,saturate_weaken_YCrCb:2",
+      "r0_support_psnr": [34.7, 24.83, 22.37, 28.25, 19.26],
+      "r0_support_mean": 25.88,
+      "candidate_support_psnr": [35.58, 25.24, 22.69, 31.48, 19.4],
+      "candidate_support_ci": ["9/10", "10/10", "9/10", "10/10", "10/10"],
+      "candidate_support_mean": 26.88,
+      "per_pair_delta_db": [0.88, 0.41, 0.32, 3.23, 0.14],
+      "mean_delta_db": 1.0,
+      "rng_control": "R0 glass 管线 pair3 重跑 = 28.24 dB（R0 记录 28.25）→ 模拟可复现（确定性），逐对增益非抽样波动",
+      "threshold": ">40 dB 或相对 R0 +2 dB",
+      "threshold_met": false
+    },
+    "final_decision": {
+      "decision": "NO_CHANGE",
+      "pipeline": [
+        {"function": "brightness_darken_gamma_RGB", "severity": 5, "verdict": "UNCERTAIN"},
+        {"function": "blur_glass", "severity": 1, "verdict": "UNCERTAIN"},
+        {"function": "saturate_weaken_YCrCb", "severity": 2, "verdict": "UNCERTAIN"}
+      ],
+      "rationale": "gaussian1 候选系统性略优（4/5 对为正，均值 +1.00 dB，p3 +3.23 dB），但 pair0 35.58 < 40 dB 且均值增益 < +2 dB，未达 CHANGE 门槛。no-blur 被否定（33.34 dB，CI 7/10）；lens1（35.51）、HSV2（35.61）、glass-前置顺序（34.85）均无显著增益；gamma4 扫描在 pair1 +0.95 dB 但 CI 降，且 pair0 信号强支持 gamma5。support PSNR 平台（19-35 dB，CI 9-10/10）指向内容依赖的不可复现成分（glass shuffle 模式/高纹理内容），R0 support PSNR 22.53 主要受此限制。按协议维持 R0 管线，gaussian1 记入 alternatives 供训练后仲裁。"
+    }
+  }
+}

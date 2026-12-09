@@ -1,0 +1,62 @@
+{
+  "challenge_id": "blind_0016_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_motion", 3], ["compression_jpeg", 2]],
+  "pipeline": [
+    {"function": "blur_motion", "severity": 3, "verdict": "UNCERTAIN"},
+    {"function": "compression_jpeg", "severity": 2, "verdict": "LIKELY"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 4}, {"function": "compression_jpeg", "severity": 2}],
+      "psnr_5pair_mean": 21.68,
+      "psnr_per_pair": [23.96, 24.51, 20.97, 17.39, 21.57],
+      "ci": "8-10/10",
+      "function_family": "blur",
+      "status": "rejected_R1",
+      "note": "gm_ratio 跨 pair 中位=4 (p1=0.418, p2=0.461) 曾支持升 sev, 但 R1 5 对 PSNR 均值 21.68 < R0 锚点 22.64 (-0.96dB), 未达 +2dB 门槛; 信号级 block_boundary/hf_lf 与 sev3 无法区分"
+    },
+    {
+      "pipeline": [{"function": "blur_gaussian", "severity": 3}, {"function": "compression_jpeg", "severity": 2}],
+      "psnr_5pair_mean": 23.27,
+      "psnr_per_pair": [23.98, 22.71, 24.19, 21.20, 24.28],
+      "ci": "6-8/10",
+      "function_family": "blur",
+      "status": "rejected_R1",
+      "note": "确定性对照 (无角度随机); 均值仅 +0.63dB vs R0 锚点 (<+2dB), 且 block_boundary 误差 7-19% / hf_lf 误差 5-8% 明显劣于 motion 的 0-4% / 0-2%, CI 6-8/10 vs motion 8-10/10 → 子类型仍为 motion"
+    },
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 2}, {"function": "compression_jpeg", "severity": 2}],
+      "psnr": 20.26,
+      "ci": "9/10",
+      "function_family": "blur",
+      "status": "r0_only",
+      "note": "R0 pair0 单次抽样, R1 未重测 (预算 15 次用尽); 无信号支持降低 sev"
+    },
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 3}, {"function": "compression_jpeg", "severity": 1}],
+      "psnr": 21.21,
+      "ci": "8/10",
+      "function_family": "compression",
+      "status": "r0_only",
+      "note": "R0 单次抽样; R1 5 对 block_boundary 误差 (jpeg:2 下 0-4%) 已确认 JPEG sev=2, 无需改变"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 3,
+    "mode": "PSNR (NO_NOISE; sigma 跨对 0.37-2.97 不一致 + spatial_corr 0.74-0.88 结构化残差 → noise_prior 假阳性)",
+    "support_verification_R1": {
+      "pipeline": "blur_motion:3,compression_jpeg:2 (fresh baseline)",
+      "pair0": {"psnr": 23.81, "ci": "10/10"},
+      "pair1": {"psnr": 27.37, "ci": "8/10"},
+      "pair2": {"psnr": 25.55, "ci": "9/10"},
+      "pair3": {"psnr": 16.99, "ci": "10/10"},
+      "pair4": {"psnr": 21.82, "ci": "10/10"},
+      "mean_5pair": 23.11,
+      "note": "R0 同候选 5 次抽样均值 22.64; 合并 10 次抽样均值 22.87, 验证 R0 pair0=30.02 属 motion 随机角度近命中抽样而非普适值. signal-level: block_boundary_ratio 误差 0-4% (全部 <8% 阈值) + hf_lf 误差 1-2%"
+    },
+    "rationale": "R1 信号重释维持 R0 管线 (blur_motion:3 + compression_jpeg:2), NO_CHANGE. (1) JPEG: 4 对 support block_boundary=2.031/1.713/2.006/1.716 均 >1.1 (0%FP), R1 仿真在 5 对上 block_boundary_ratio 误差 0-4%, sev=2 确认. (2) Blur 子类型: blur_pca_ratio=2.525/2.859/2.428/2.608, identify_blur_type 全部判 motion; 确定性 gaussian:3 对照 5 对均值 23.27 仅 +0.63dB (<+2dB) 且信号级 (block 7-19%, hf_lf 5-8%) 显著劣于 motion (0-4%, 0-2%) → 维持 motion. (3) Blur severity: gm_ratio 跨对估计 [3,4,4,5] 中位 4, 但 5 对 PSNR 仲裁 motion:4=21.68 < R0 锚点 22.64 (-0.96dB), 且 sev3/sev4 的 hf_lf 误差几乎相同 ([2,1,2,1,2]% vs [1,0,2,1,2]%) → 信号不足以支撑升 sev, 维持 3. (4) 无 global: variance_ratio=0.92/0.76/0.82/0.81 与 spread_ratio=0.96/0.83/0.91/0.86 均未触发 contrast 阈值 (var<0.55 或 spread<0.80); contrast_weaken_sev1 (scale=0.75) 会把 var 压至≈0.56 必然被检出 → 排除. mean_shift≈-0.3~+0.2 无 brightness; chroma 0.90-0.96 无 saturation. (5) 无 noise: 同一固定管线跨 5 对 sigma 估计 0.37-2.97, 差异过大且残差强结构化 (spatial_corr 0.74-0.88), SKILL 已知 blur 存在时 noise_prior 不可靠; R0 peeled §B extreme_pct=60.57 为已知假阳性. 结论: R0 管线经 R1 五对信号+PSNR 复核无更优替代, decision=NO_CHANGE (overall UNCERTAIN 保持不变: motion 角度随机限制单次仿真 PSNR, 属模型层面方差)."
+  }
+}

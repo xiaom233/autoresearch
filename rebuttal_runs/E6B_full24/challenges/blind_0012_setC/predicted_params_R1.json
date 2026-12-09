@@ -1,0 +1,65 @@
+{
+  "challenge_id": "blind_0012_setC",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_motion", 5], ["compression_jpeg", 3]],
+  "pipeline": [
+    {"function": "blur_motion", "severity": 5, "verdict": "UNCERTAIN"},
+    {"function": "compression_jpeg", "severity": 3, "verdict": "UNCERTAIN"}
+  ],
+  "alternatives": [
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 5}, {"function": "compression_jpeg", "severity": 1}],
+      "psnr": 26.75,
+      "stats": {"psnr_samples": [28.29, 25.70, 26.26], "ci_pass": "6/10", "block_boundary_sim": 1.926, "dct_zero_ratio_sim": 0.8408},
+      "function_family": "compression_jpeg_severity",
+      "note": "R0 备份保留; R1 信号否决: 模拟 block_boundary 1.926 vs target 2.867 (差 33%), dct 0.8408 vs 0.8608; PSNR 偏高系 motion 随机角度幸运样本, CI 仅 6/10"
+    },
+    {
+      "pipeline": [{"function": "blur_motion", "severity": 4}, {"function": "compression_jpeg", "severity": 3}],
+      "psnr": 20.23,
+      "stats": {"psnr_samples": [20.23], "ci_pass": "9/10", "gm_ratio_sim": 0.3862, "spectral_slope_ratio_sim": 1.2795},
+      "function_family": "blur_severity",
+      "note": "R1-C2 新测; 否决: gm_ratio 0.386 vs target 0.348 (模糊偏弱), spectral_slope_ratio 1.28 vs 1.40, PSNR 20.23 < R0 pair0 24.74"
+    }
+  ],
+  "analysis": {
+    "verdict": "UNCERTAIN",
+    "tier": 1,
+    "mode": "PSNR + signal cross-check (sigma=0.74 < 2)",
+    "trigger": "R0 verdict=UNCERTAIN; R0 support PSNR 24.54 dB",
+    "rationale": "R1 信号重释确认 R0 两步确定性管线 blur_motion:5 -> compression_jpeg:3 与 target 在所有可查信号上高度一致: block_boundary 2.814 vs 2.867 (+1.9%), dct_zero_ratio 0.8534 vs 0.8608, unique_G 256 vs 253, gm_ratio 0.3567 vs 0.3477, spectral_slope_ratio 1.3815 vs 1.4042, residual_anisotropy 1.3716 vs 1.5042, variance_ratio 0.8895 vs 0.8885, clipped_fraction 0.0341 vs 0.0336, noise_prior sigma 0.74 相同且无噪声模拟图复现 GAUSSIAN_YCrCb 假阳性。R1 新测 3 个边界/跨族候选全部被否决: jpeg:4 (bb 4.333 > 2.867, dct 0.8852 > 0.8608, PSNR 18.41), motion:4 (gm 0.386 > 0.348 即模糊偏弱, PSNR 20.23), lens:5 (确定性候选 PSNR 21.98 << 40 → lens 排除)。PSNR 无法达 40dB 仅因 blur_motion 实现角度随机 (np.random.uniform(-90,90) 每次重采样), 非参数错误; R0 已在 5 对 support 上验证 PSNR 24.7-28.4、CI 8-10/10。无信号支持任何 CHANGE, 决策 NO_CHANGE。",
+    "signal_reinterpretation": {
+      "block_boundary": {"target": 2.867, "r0_sim": 2.814, "diff_pct": 1.9, "conclusion": "jpeg:3 (0%FP 信号); sev4 sim 4.333 过强, sev1 sim 1.926 过弱"},
+      "dct_zero_ratio": {"target": 0.8608, "r0_sim": 0.8534, "jpeg1_sim": 0.8408, "jpeg4_sim": 0.8852, "conclusion": "最接近 sev3"},
+      "unique_G": {"target": 253, "r0_sim": 256, "jpeg1_sim": 252, "conclusion": "弱/内容依赖信号, 不足以推翻 bb/dct 的 sev3 判定"},
+      "gm_ratio": {"target": 0.3477, "motion5_sim": 0.3567, "motion5_sim2": 0.3152, "motion4_sim": 0.3862, "conclusion": "sev5 两个样本夹住 target, sev4 偏弱"},
+      "spectral_slope_ratio": {"target": 1.4042, "motion5_sim": 1.3815, "motion5_sim2": 1.4492, "motion4_sim": 1.2795, "conclusion": "sev5 匹配"},
+      "residual_anisotropy": {"target": 1.5042, "motion5_sim": 1.3716, "motion4_sim": 1.7382, "conclusion": "1.504 低于 1.7 门控但落在 motion 模拟范围, 支持 motion 而非换族"},
+      "glass_score": {"target": 1.0483, "motion5_sim": 0.9919, "conclusion": "模糊衍生的族无关信号, R0 已测 glass:5+jpeg:1=22.87 排除"},
+      "variance_ratio": {"target": 0.8885, "r0_sim": 0.8895, "conclusion": "无 contrast; 方差下降由 motion blur 完全解释"},
+      "clipped_fraction": {"target": 0.0336, "r0_sim": 0.0341, "jpeg1_sim": 0.0115, "conclusion": "强支持 jpeg:3 (jpeg:1 不复现 clipping)"},
+      "mean_shift": {"target": 0.3, "r0_sim": 0.2, "conclusion": "无 brightness"},
+      "noise_sigma": {"target": 0.74, "r0_sim": 0.74, "peeled": 1.24, "conclusion": "sigma<2 NO_NOISE; YCrCb 判定为 blur/JPEG 假阳性 (无噪声模拟图复现同一判定)"}
+    },
+    "candidates_tested_r1": [
+      {"pipeline": "blur_motion:5,compression_jpeg:4", "psnr": 18.41, "ci_pass": "5/10", "verdict": "REJECT", "basis": "bb=4.333 vs 2.867 (+51%), dct=0.8852 vs 0.8608, clip=2.62% vs 3.36%"},
+      {"pipeline": "blur_motion:4,compression_jpeg:3", "psnr": 20.23, "ci_pass": "9/10", "verdict": "REJECT", "basis": "gm=0.3862 vs 0.3477 (偏弱), slope_ratio=1.2795 vs 1.4042"},
+      {"pipeline": "blur_lens:5,compression_jpeg:3", "psnr": 21.98, "ci_pass": "10/10", "verdict": "REJECT", "basis": "确定性 lens 候选 PSNR 21.98 << 40dB, 非确定性匹配"}
+    ],
+    "support_validation": {
+      "pipeline": "blur_motion:5,compression_jpeg:3",
+      "r0_results": {
+        "pair0": {"psnr_rgb": 24.74, "ci_pass": "10/10"},
+        "pair1": {"psnr_rgb": 28.38, "ci_pass": "10/10"},
+        "pair2": {"psnr_rgb": 25.40, "ci_pass": "8/10"},
+        "pair3": {"psnr_rgb": 25.71, "ci_pass": "10/10"},
+        "pair4": {"psnr_rgb": 26.12, "ci_pass": "9/10"}
+      },
+      "mean_psnr_rgb": 26.07,
+      "conclusion": "5/5 support 对 CI 8-10/10, PSNR 24.7-28.4dB, 方差来自 motion 随机角度; 无新候选达到 >40dB 或比均值 +2dB (28.07dB) 的 CHANGE 门槛"
+    },
+    "candidate_tests_r1": 3,
+    "candidate_tests_r0": 21
+  }
+}

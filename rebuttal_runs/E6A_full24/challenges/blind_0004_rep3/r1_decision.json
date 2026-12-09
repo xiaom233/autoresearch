@@ -1,0 +1,57 @@
+{
+  "challenge_id": "blind_0004_rep3",
+  "round": "R1",
+  "decision": "NO_CHANGE",
+  "r0_pipeline": [["blur_motion", 1]],
+  "r1_pipeline": [["blur_motion", 1]],
+  "support_psnr_r0": 34.91,
+  "candidates_tested": [
+    {
+      "rank": 1,
+      "pipeline": "blur_motion:1 (R0 现管线, 5 对重测)",
+      "support_psnr": [25.87, 48.31, 29.62, 39.53, 22.88],
+      "support_mean": 33.24,
+      "support_max": 48.31,
+      "ci": ["7/10", "10/10", "10/10", "10/10", "10/10"],
+      "accept_criterion": ">40 dB 或 +2 dB (确定性), 噪声候选看信号等级",
+      "result": "保留 (未达 CHANGE: 同管线重测, 均值 33.24 与 R0 34.91 差 -1.67 dB 在随机角度抽样波动内; pair1 48.31/pair3 39.53 角度对齐像素级确认)"
+    },
+    {
+      "rank": 2,
+      "pipeline": "blur_gaussian:1",
+      "support_psnr": [29.21, 30.64, 26.01, 26.35, 25.55],
+      "support_mean": 27.55,
+      "support_max": 30.64,
+      "ci": ["6/10", "6/10", "8/10", "9/10", "8/10"],
+      "result": "拒绝 (确定性 sigma=1; 均值低于 motion 5.69 dB; 单对最高 30.64 << 40; zero_crossing_density 系统性偏差 18-39%, target 更锐 sim gm=0.324 vs 0.446)"
+    },
+    {
+      "rank": 3,
+      "pipeline": "blur_lens:1",
+      "support_psnr": [29.05, 30.68, 25.87, 26.40, 25.59],
+      "support_mean": 27.52,
+      "support_max": 30.68,
+      "ci": ["7/10", "7/10", "9/10", "9/10", "8/10"],
+      "result": "拒绝 (disk radius=2; 均值低于 motion 5.72 dB; 单对最高 30.68 << 40; MTF 与 gaussian 同为不可区分族, 两者均劣于 motion)"
+    }
+  ],
+  "test_candidate_calls": 15,
+  "best_validation": {
+    "pipeline": "blur_motion:1",
+    "support_psnr": [25.87, 48.31, 29.62, 39.53, 22.88],
+    "support_mean": 33.24,
+    "support_max": 48.31,
+    "ci_pass": ["7/10", "10/10", "10/10", "10/10", "10/10"],
+    "note": "per-pair 波动由 x_distortion blur_motion 内部 angle=uniform(-90,90) 隐藏随机参数驱动 (add_distortion 不支持固定角度); 角度对齐时 >39 dB 像素级吻合 (R1 pair1=48.31, pair3=39.53; R0 pair4=47.26), 内容无关 CI 4/5 对 10/10"
+  },
+  "signal_sources": [
+    "gm_ratio 5对 0.446/0.643/0.647/0.634/0.7231 → blur 存在 5/5 (全部 <0.85; has_noise 阈值 0.72 下 4/5 触发)",
+    "spectral_slope_ratio 5对 1.0404/1.026/1.0416/1.0596/1.0415 → 1.08 阈值边界下方, sev1 弱 blur 预期 (sev>=2 才达 1.12), 不构成反证",
+    "variance_ratio 5对 0.897/0.987/0.944/0.961/0.9605 → pair0 与 blur_motion:1 模拟 0.892-0.893 完全吻合, 无需 contrast/brightness",
+    "mean_shift 5对 恒 -0.5/255 (pair3 -0.4) → uint8 舍入级, 排除 brightness",
+    "block_boundary 5对 0.9989/0.9982/0.9994/1.0079/0.9975 → 全部 <1.05, 排除 JPEG (R0 jpeg:1 实测 bb→~1.39)",
+    "noise sigma 5对 0.74/0.74/0.37/0.37/0.74 + peeled(blur_motion:1) sigma=1.73 → NO_NOISE (extreme_pct=67.91% 为 SKILL 已知 blur 伪影 FP, spatial_corr=0.882 为角度失配结构化残差)",
+    "residual_anisotropy/PCA/glass_score 未计算 (has_noise 分支 spectral_slope<1.08 提前返回 BLUR_UNLIKELY), 0.0 为缺省值无判别力"
+  ],
+  "reason": "信号重释未发现被忽略/误判的有效证据: 5 对 support 的 gm/slope/variance/mean_shift/bb/noise 六类信号一致指向单步轻度 blur, 排除 JPEG/brightness/contrast/noise。5 对验证: motion:1 均值 33.24 > gaussian:1 27.55 (Δ-5.69) > lens:1 27.52 (Δ-5.72); 确定性替代最高单对仅 30.68 dB, 无一满足 >40 dB 或 +2 dB 的 CHANGE 门槛。R0 34.91 → R1 33.24 的 -1.67 dB 差可由 blur_motion 内部隐藏随机角度(angle=uniform(-90,90), 不可固定)的抽样波动完整解释, 且两轮均出现角度对齐时 >39 dB 的像素级吻合(R0 pair4 47.26 / R1 pair1 48.31, pair3 39.53), 内容无关 CI 4/5 对 10/10, 远优于 gaussian/lens 的 6-9/10。无 CHANGE 依据, 维持 blur_motion:1。"
+}
