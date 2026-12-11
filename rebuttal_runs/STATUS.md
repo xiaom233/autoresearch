@@ -124,3 +124,12 @@
 - **E6-B setC**：24 场景独立采样 5 对 DIV2K-train support；23/24 触发 R1（3 CHANGE：0001 删 quant、0003 lens→glass、0011 补 speckle），R2 两项均 NO_CHANGE。blind_0018_setC 的 GCM R0 训练 NaN（与 Exp2 的 GCM 不稳定一致），无可用 checkpoint，按失败标注，分母 23。fixed-LQ 选模后 setC macro DIV2K **27.124** / LSDIR **24.627**；setA/setB/setC 三组 within-SD 1.016/0.940 dB，median/max gap 0.421/8.825、0.346/9.046 dB。
 - 产物：`rebuttal_runs/DS1017_ROBUSTNESS/`（selection/reflection plans、逐图 fixed-LQ 指标、`robustness_summary.json/md`）；挑战目录内保留 r0/r1/r2 决策、reflection 与 timing。`rebuttal_plan/15_DS1017_当前结果表格.md` 第 2/3 节已更新为三次/三组口径。
 - 注意：setC 的 R1 训练策略沿用 R0 架构（仅 2 个真实 DC 变更且未改变 Tier S/A 架构门控），与原 setA/B 的“R1 单独策略 Agent”流程不同，已在交付说明中标注。
+
+## ICML 服务器质询补实验（2026-12-11 完成）
+
+- **canonical 固定 LQ**：24 场景 × 350 图（8,400 张，`ICML_SERVER_REQUESTS/fixed_lq/manifest.json`），六组同一 LQ 重评：rep1/rep2/rep3 DIV2K **28.0307/27.2777/27.7766**，setA/setB/setC **27.6328/27.5406/27.1260**（setC n=23）；固定支持 within-SD 0.715/0.594、换支持 1.017/0.940，与 13 场景子集结论一致。
+- **GT 链 24 次 Swin+SG**：28.2129/25.5729 vs 预测链 D 26.9320/24.5704；GT−D 合并 **+1.082 [+0.127,+2.232]**；NED 0% vs 31.25%，exact 24/24 vs 12/24。
+- **N2N 5-LQ 适配 24 次**（官方 gauss5-50，241,504 样本）：zero 20.6669/19.1904、ft 20.6935/18.9360；ft−zero 合并 **−0.174 [−0.697,+0.478]**（无显著 PSNR 增益，SSIM/LPIPS 小幅改善）。
+- **非 LLM 规则控制器**（同 setA support/工具/打分）：24.3796/22.2121 vs LLM 27.6328/25.1766；合并 **+3.047 [+1.160,+5.318]**；候选 3–10 vs 5–28（非严格等预算）。
+- **基线与效率**：标准 SSIM 下 AutoIR 0.7711/0.7153，低于 X-Restormer 0.8726/0.8573、PromptIR 0.8712/0.8593、N2N 0.8711/0.8568 等；PSNR/LPIPS 仍领先。AutoIR 512² fp32 97.5 ms / 110.49G；1024² 392.9 ms / 441.98G（稿件 111G/98.3 ms 可复现）。
+- 产物：`rebuttal_runs/ICML_SERVER_REQUESTS/`（RESPONSE.md、requests_summary.json、eval/、cost_ledger 等）；总览：`rebuttal_runs/RESULTS_SUMMARY.md`。未闭合：严格等预算 LLM、SIDD 定性重推理、MambaIR 环境、token/计数台账。
